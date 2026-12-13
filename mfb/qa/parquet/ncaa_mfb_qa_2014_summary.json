@@ -2,31 +2,873 @@
   "league": "cfb",
   "source": "ncaa",
   "season": 2014,
-  "processing_version": "0.2.0b1+f94d8cb9",
-  "built_at": "2026-10-27 17:13:04 UTC",
-  "games": 1566,
-  "games_error_free": 1505,
-  "error_free_share": 0.961,
-  "error_share": 0.039,
+  "processing_version": "0.2.0+6ae21609",
+  "built_at": "2026-12-13 20:58:19 UTC",
+  "games": 1567,
+  "games_error_free": 1501,
+  "error_free_share": 0.9579,
+  "error_share": 0.0421,
   "max_error_share": 0.05,
   "threshold_exceeded": false,
   "blocking": false,
   "counts_by_rule": {
-    "down.scrimmage_distance_ge_1": 1539,
-    "ytg.continuity": 416,
-    "score.change_on_non_scoring_play": 309,
-    "clock.monotone_within_period": 68,
-    "score.scoring_play_without_change": 64,
-    "score.delta_value": 25,
-    "plays.kickoff_count_matches_scores": 23,
+    "down.scrimmage_distance_ge_1": 1540,
+    "ytg.continuity": 417,
+    "score.change_on_non_scoring_play": 126,
+    "poss.kickoff_receiver_gets_ball": 30,
+    "score.scoring_play_without_change": 22,
     "flags.int_without_pass": 16,
+    "clock.monotone_within_period": 12,
     "poss.punt_changes_possession": 9,
-    "score.monotone": 8,
+    "score.delta_value": 8,
     "ytg.scrimmage_start_1_99": 6,
+    "plays.kickoff_count_matches_scores": 4,
     "down.distance_le_ytg": 3,
-    "poss.kickoff_receiver_gets_ball": 3,
-    "ytg.td_start_eq_yards_gained": 3,
-    "down.scrimmage_down_1_4": 1
+    "score.monotone": 3,
+    "ytg.td_start_eq_yards_gained": 3
   },
-  "drift": []
+  "drift": [
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'EPA' is new since the last release",
+      "locator": {
+        "column": "EPA"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'air_yards' is new since the last release",
+      "locator": {
+        "column": "air_yards"
+      },
+      "expected": null,
+      "actual": "Int64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'assist_tackle_1_player_name' is new since the last release",
+      "locator": {
+        "column": "assist_tackle_1_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'assist_tackle_2_player_name' is new since the last release",
+      "locator": {
+        "column": "assist_tackle_2_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'away_wp_after' is new since the last release",
+      "locator": {
+        "column": "away_wp_after"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'away_wp_before' is new since the last release",
+      "locator": {
+        "column": "away_wp_before"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'def_wp_after' is new since the last release",
+      "locator": {
+        "column": "def_wp_after"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'def_wp_before' is new since the last release",
+      "locator": {
+        "column": "def_wp_before"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'ep_after' is new since the last release",
+      "locator": {
+        "column": "ep_after"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'ep_before' is new since the last release",
+      "locator": {
+        "column": "ep_before"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'formation' is new since the last release",
+      "locator": {
+        "column": "formation"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'fumble_forced_player_name' is new since the last release",
+      "locator": {
+        "column": "fumble_forced_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'game_completed' is new since the last release",
+      "locator": {
+        "column": "game_completed"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'holder_player_name' is new since the last release",
+      "locator": {
+        "column": "holder_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'home_wp_after' is new since the last release",
+      "locator": {
+        "column": "home_wp_after"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'home_wp_before' is new since the last release",
+      "locator": {
+        "column": "home_wp_before"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'kick_block_player_name' is new since the last release",
+      "locator": {
+        "column": "kick_block_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'kick_blocked' is new since the last release",
+      "locator": {
+        "column": "kick_blocked"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'kickoff_downed' is new since the last release",
+      "locator": {
+        "column": "kickoff_downed"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'kickoff_fair_catch' is new since the last release",
+      "locator": {
+        "column": "kickoff_fair_catch"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'kickoff_onside' is new since the last release",
+      "locator": {
+        "column": "kickoff_onside"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'kickoff_oob' is new since the last release",
+      "locator": {
+        "column": "kickoff_oob"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'kickoff_tb' is new since the last release",
+      "locator": {
+        "column": "kickoff_tb"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'lateral' is new since the last release",
+      "locator": {
+        "column": "lateral"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'long_snapper_player_name' is new since the last release",
+      "locator": {
+        "column": "long_snapper_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'muffed' is new since the last release",
+      "locator": {
+        "column": "muffed"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'muffed_player_name' is new since the last release",
+      "locator": {
+        "column": "muffed_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'out_of_bounds' is new since the last release",
+      "locator": {
+        "column": "out_of_bounds"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'pass_breakup' is new since the last release",
+      "locator": {
+        "column": "pass_breakup"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'pass_breakup_player_name' is new since the last release",
+      "locator": {
+        "column": "pass_breakup_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'pass_depth' is new since the last release",
+      "locator": {
+        "column": "pass_depth"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'pass_direction' is new since the last release",
+      "locator": {
+        "column": "pass_direction"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'penalty_player_name' is new since the last release",
+      "locator": {
+        "column": "penalty_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'punt_downed' is new since the last release",
+      "locator": {
+        "column": "punt_downed"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'punt_oob' is new since the last release",
+      "locator": {
+        "column": "punt_oob"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'punt_tb' is new since the last release",
+      "locator": {
+        "column": "punt_tb"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'qb_hurry' is new since the last release",
+      "locator": {
+        "column": "qb_hurry"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'qb_hurry_player_name' is new since the last release",
+      "locator": {
+        "column": "qb_hurry_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'qb_hurry_player_name2' is new since the last release",
+      "locator": {
+        "column": "qb_hurry_player_name2"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'qb_scramble' is new since the last release",
+      "locator": {
+        "column": "qb_scramble"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'qb_spike' is new since the last release",
+      "locator": {
+        "column": "qb_spike"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'replay_or_challenge' is new since the last release",
+      "locator": {
+        "column": "replay_or_challenge"
+      },
+      "expected": null,
+      "actual": "Int64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'replay_or_challenge_result' is new since the last release",
+      "locator": {
+        "column": "replay_or_challenge_result"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'run_direction' is new since the last release",
+      "locator": {
+        "column": "run_direction"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'sack_player_name' is new since the last release",
+      "locator": {
+        "column": "sack_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'sack_player_name2' is new since the last release",
+      "locator": {
+        "column": "sack_player_name2"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'solo_tackle_1_player_name' is new since the last release",
+      "locator": {
+        "column": "solo_tackle_1_player_name"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'targeting' is new since the last release",
+      "locator": {
+        "column": "targeting"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'timeout_team' is new since the last release",
+      "locator": {
+        "column": "timeout_team"
+      },
+      "expected": null,
+      "actual": "String",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'touchback' is new since the last release",
+      "locator": {
+        "column": "touchback"
+      },
+      "expected": null,
+      "actual": "Boolean",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'wp_after' is new since the last release",
+      "locator": {
+        "column": "wp_after"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'wp_before' is new since the last release",
+      "locator": {
+        "column": "wp_before"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "schema_contract",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "column 'wpa' is new since the last release",
+      "locator": {
+        "column": "wpa"
+      },
+      "expected": null,
+      "actual": "Float64",
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "constant_column",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "'downs_turnover' went constant (2 distinct values last release)",
+      "locator": {
+        "column": "downs_turnover"
+      },
+      "expected": 2,
+      "actual": 1,
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "constant_column",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "'ot_synthesized' went constant (2 distinct values last release)",
+      "locator": {
+        "column": "ot_synthesized"
+      },
+      "expected": 2,
+      "actual": 1,
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    },
+    {
+      "check": "constant_column",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "'safety' went constant (2 distinct values last release)",
+      "locator": {
+        "column": "safety"
+      },
+      "expected": 2,
+      "actual": 1,
+      "metric": null,
+      "needs_judgment": false,
+      "sample": null
+    }
+  ],
+  "drift_compared": true,
+  "drift_allowed": true
 }
