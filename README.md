@@ -147,7 +147,7 @@ against the previously published `ncaa_mfb_pbp_cfbfastr` season asset.
 `schema_contract` error (a dropped column or changed dtype) raises after the summary is
 written; a new column and `rate_anomaly` only report. For a deliberate schema or data
 change, run once with `NCAA_MFB_QA_ALLOW_DRIFT=1` (drift then only reports; the workflow's
-`allow_drift` dispatch input sets it, and a scheduled run never does). From 2025
+`allow_drift` dispatch input sets it; a `repository_dispatch` run never does). From 2025
 on, a game failing the final-score check fails the run with exit 3, after publishing.
 A held season exits 4. Seasons under 100 games only report on the error share. The
 gate holds back `--dataset all` builds (the daily job, `run_publish.sh`); a single
