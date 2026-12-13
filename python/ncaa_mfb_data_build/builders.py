@@ -166,8 +166,13 @@ def build_player_stats(season: int, raw: Path) -> pl.DataFrame:
 
 
 def build_pbp_cfbfastr(season: int, raw: Path) -> pl.DataFrame:
-    """cfbfastR-named play frame, per game via the graduated mapper."""
-    from sportsdataverse.cfb import to_cfbfastr
+    """cfbfastR-named play frame, per game via the graduated mapper, with EP / WP.
+
+    :func:`sportsdataverse.cfb.add_ep_wp` scores each game. A past season's games
+    are all final, so their last play settles even on the ~2.5% of pages that print
+    no "End of game" line; in the current season the page's own marker decides.
+    """
+    from sportsdataverse.cfb import add_ep_wp, most_recent_cfb_season, to_cfbfastr
     from sportsdataverse.cfb.cfb_ncaa_box import (
         DRIVES_SCHEMA,
         LINESCORE_SCHEMA,
@@ -177,6 +182,7 @@ def build_pbp_cfbfastr(season: int, raw: Path) -> pl.DataFrame:
 
     frames = []
     weeks = season_weeks(raw, season)
+    completed = True if season < most_recent_cfb_season() else None
     for payload in iter_payloads(raw, season):
         pbp = _frame(payload.get("pbp") or [], PBP_SCHEMA)
         if not pbp.height:
@@ -192,7 +198,7 @@ def build_pbp_cfbfastr(season: int, raw: Path) -> pl.DataFrame:
             scoring_summary=_frame(payload.get("scoring_summary") or [], SCORING_SUMMARY_SCHEMA),
         )
         if df.height:
-            frames.append(_stamp(df, payload))
+            frames.append(_stamp(add_ep_wp(df, completed=completed), payload))
     if not frames:
         return pl.DataFrame(schema={"game_id": pl.Utf8, "espn_game_id": pl.Utf8})
     return pl.concat(frames, how="diagonal_relaxed")
