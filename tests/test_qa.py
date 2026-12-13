@@ -7,10 +7,12 @@ published comparison frame is passed in, never downloaded.
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
 import polars as pl
+import pytest
 
 from ncaa_mfb_data_build import qa
 from ncaa_mfb_data_build.cli import _qa_sidecar
@@ -67,12 +69,12 @@ def test_empty_season_keeps_the_documented_schema():
 def test_season_summary_sidecar(tmp_path):
     df = qa.season_qa_frame(_pbp(), processing_version="0.1.4+test")
     (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
-    path = _qa_sidecar(df, 2025, tmp_path)
+    path = _qa_sidecar(df, 2020, tmp_path)  # before BLOCKING_FROM: reports, never raises
     s = json.loads(path.read_text())
-    assert s["games"] == 3 and s["season"] == 2025
+    assert s["games"] == 3 and s["season"] == 2020
     assert s["league"] == "cfb" and s["source"] == "ncaa"
     assert s["max_error_share"] == qa.MAX_ERROR_SHARE
-    assert s["blocking"] is False, "V2 ships report-only"
+    assert s["blocking"] is False, "seasons before BLOCKING_FROM only report"
     assert s["threshold_exceeded"] is (s["error_share"] > qa.MAX_ERROR_SHARE)
     assert s["drift"] == []  # no pbp_cfbfastr parquet under tmp_path
     assert sum(s["counts_by_rule"].values()) >= s["games"] - s["games_error_free"]
@@ -97,3 +99,82 @@ def test_drift_gate_reports_schema_null_constant_and_mean_shift():
 
 def test_published_frame_is_best_effort(tmp_path):
     assert qa.published_frame(str(tmp_path / "no-such-release.parquet")) is None
+
+
+def _summary(season: int, exceeded: bool = False, drift: tuple[str, ...] = ()) -> dict:
+    return {
+        "season": season,
+        "error_share": 0.2 if exceeded else 0.01,
+        "max_error_share": qa.MAX_ERROR_SHARE,
+        "threshold_exceeded": exceeded,
+        "drift": [{"check": c, "severity": "warn"} for c in drift],
+    }
+
+
+def test_gate_enforces_from_2021_only():
+    assert qa.BLOCKING and qa.BLOCKING_FROM == 2021
+    assert qa.gate_failures(_summary(2020, exceeded=True, drift=("schema_contract",))) == []
+    assert qa.gate_failures(_summary(2021)) == []
+    assert qa.gate_failures(_summary(2021, exceeded=True)) == ["error_share 0.2 > 0.05"]
+
+
+def test_gate_drift_checks():
+    out = qa.gate_failures(_summary(2026, drift=("rate_anomaly", "null_rate", "schema_contract")))
+    assert out == ["drift null_rate, schema_contract"]  # rate_anomaly only reports
+    assert qa.gate_failures(_summary(2026, drift=("rate_anomaly",))) == []
+
+
+def test_enforced_season_raises_after_writing_the_summary(tmp_path, monkeypatch):
+    monkeypatch.setattr(qa, "MAX_ERROR_SHARE", -1.0)  # any share exceeds
+    df = qa.season_qa_frame(_pbp(), processing_version="0.1.4+test")
+    (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="qa gate 2025: error_share .* nothing published"):
+        _qa_sidecar(df, 2025, tmp_path)
+    summary = tmp_path / "mfb" / "qa" / "parquet" / "ncaa_mfb_qa_2025_summary.json"
+    s = json.loads(summary.read_text())
+    assert s["blocking"] is True and s["threshold_exceeded"] is True
+
+
+def test_a_gate_failure_publishes_nothing(tmp_path, monkeypatch):
+    from ncaa_mfb_data_build import cli, publish
+
+    published: list[str] = []
+    monkeypatch.setattr(
+        publish, "publish_dataset", lambda spec, *a, **k: published.append(spec.name)
+    )
+
+    def build(spec, season, base, raw, release):
+        if spec.name == "qa":
+            raise SystemExit("qa gate")
+
+    monkeypatch.setattr(cli, "build_dataset", build)
+    args = argparse.Namespace(
+        raw_root=str(tmp_path),
+        season=2026,
+        base=str(tmp_path),
+        dataset="all",
+        publish=True,
+        dry_run=False,
+    )
+    with pytest.raises(SystemExit):
+        cli._build(args)
+    assert published == []
+
+
+@pytest.mark.parametrize(
+    ("season", "flagged", "rc"), [(2026, 1, 1), (2025, 2, 1), (2024, 3, 0), (2026, 0, 0)]
+)
+def test_final_score_check_fails_the_run_from_2025(tmp_path, monkeypatch, season, flagged, rc):
+    from ncaa_mfb_data_build import cli
+
+    monkeypatch.setattr(cli, "build_dataset", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_write_qa", lambda s, b: flagged)
+    args = argparse.Namespace(
+        raw_root=str(tmp_path),
+        season=season,
+        base=str(tmp_path),
+        dataset="all",
+        publish=False,
+        dry_run=False,
+    )
+    assert cli._build(args) == rc

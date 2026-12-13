@@ -1,7 +1,8 @@
-"""Report-only QA stage: per-game validation + pre-publish drift, published as ``ncaa_mfb_qa``.
+"""QA stage: per-game validation + pre-publish drift, published as ``ncaa_mfb_qa``.
 
-Two gates, neither of which can fail a build in this revision
-(:data:`BLOCKING` is ``False`` -- V2 ships report-only and ratchets):
+Two gates. For seasons at or after :data:`BLOCKING_FROM` both fail the build
+before anything is published (see :func:`gate_failures`); earlier seasons stay
+report-only:
 
 * **per game** -- :func:`sportsdataverse.validation.validate_game` over each
   game's slice of ``pbp_cfbfastr``. The mapper output is cfbfastR-shaped, so
@@ -75,9 +76,47 @@ SOURCE = "ncaa"
 #: "V2 QA assets PUBLISHED", gotcha (3), and 04:05 EDT, "NCAA-RULES -> PR #556".
 MAX_ERROR_SHARE = 0.05
 
-#: Report-only. The build logs the summary and publishes the asset; it never
-#: fails on QA. Flipping this to ``True`` is the ratchet step, its own PR.
-BLOCKING = False
+#: The ratchet (2026-12-13, ACC-2026-0206). Evidence: 136 committed
+#: ``_summary.json`` versions, 2026-09-19 to 12-12 (ClaudeCowork handoff
+#: ``2026-12-13-acc0206-data-integrity-v3-RESTART.md``):
+#:
+#: * error share: 2021-2025 never over 0.05 (max .0453/.0321/.0363/.0216/.0226);
+#:   2026 .0146-.0220 over 91 summaries. 2013 is still over (.0918) and
+#:   2013-2020 tripped on 10-04, so they stay report-only.
+#: * drift ``schema_contract`` / ``null_rate`` / ``constant_column``: 0 findings
+#:   in all 136 snapshots, while ``rate_anomaly`` fired in 30 -- so the
+#:   comparison is live, not an empty no-op. ``rate_anomaly`` stays report-only.
+#:
+#: A failing season raises before ``cli._build`` publishes anything.
+BLOCKING = True
+#: First season the gate enforces; a history rebuild of an earlier season only reports.
+BLOCKING_FROM = 2021
+#: Drift checks that fail an enforced season (any severity).
+BLOCKING_DRIFT = frozenset({"schema_contract", "null_rate", "constant_column"})
+#: The final-score check (``cli._write_qa``) fails the run from this season on:
+#: 2025 and 2026 flagged 0 games in all 154 ``qa_pbp_vs_linescore`` snapshots,
+#: 2013-2024 flag 1-6 games each. It runs after publishing, so it turns the run
+#: red; it does not hold the data back.
+FINAL_SCORE_BLOCKING_FROM = 2025
+
+
+def enforced(season: int) -> bool:
+    """Whether the QA gate fails ``season``'s build (vs only reporting)."""
+    return BLOCKING and season >= BLOCKING_FROM
+
+
+def gate_failures(summary: dict[str, Any]) -> list[str]:
+    """Reasons an enforced season fails its QA gate; ``[]`` passes (or only reports)."""
+    if not enforced(summary["season"]):
+        return []
+    out = []
+    if summary["threshold_exceeded"]:
+        out.append(f"error_share {summary['error_share']} > {summary['max_error_share']}")
+    hits = sorted({f["check"] for f in summary["drift"] if f["check"] in BLOCKING_DRIFT})
+    if hits:
+        out.append("drift " + ", ".join(hits))
+    return out
+
 
 #: One row per validated game. ``failed_rule_ids`` / ``warned_rule_ids`` are
 #: comma-joined rather than ``List(Utf8)`` so the same frame serialises to
@@ -313,7 +352,7 @@ def season_summary(
         "error_share": round(error_share, 4) if error_share is not None else None,
         "max_error_share": MAX_ERROR_SHARE,
         "threshold_exceeded": (None if error_share is None else error_share > MAX_ERROR_SHARE),
-        "blocking": BLOCKING,
+        "blocking": enforced(int(season)),
         "counts_by_rule": dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))),
         "drift": drift or [],
     }

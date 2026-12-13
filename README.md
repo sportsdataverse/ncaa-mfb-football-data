@@ -110,13 +110,13 @@ gitignored `.ncaa_mfb_raw_cache/`. The raw repo is never cloned.
 | `mfb/schedules/parquet/{ay}.parquet` | `schedule` (one row per team-game, `contest_id`) |
 | `mfb/rosters/parquet/{ay}.parquet` | `rosters` (stats.ncaa.org `player_id`) |
 | `mfb/json/{contest_id}.json.gz` (per game) | `pbp`, `pbp_cfbfastr` (via sdv-py `to_cfbfastr`), `team_stats`, `player_stats` (`category` from the payload key), `drives`, `officials`, `linescore` |
-| *(none — reads the built `pbp_cfbfastr` parquet)* | `qa` (report-only validation verdict per game, see below) |
+| *(none — reads the built `pbp_cfbfastr` parquet)* | `qa` (validation verdict per game, a pre-publish gate from 2021; see below) |
 
 `contest_id` / `team_id` / `player_id` are NCAA **string** ids and stay `Utf8`.
 `mfb/qa/qa_pbp_vs_linescore_{season}.parquet` (final-score QA, built here with
 `--dataset all`) is committed but not released.
 
-### `qa` — report-only data-integrity gate
+### `qa` — data-integrity gate
 
 `ncaa_mfb_qa_{season}` is one row per game: the verdict of sdv-py's
 `sportsdataverse.validation.validate_game()` over that game's slice of the built
@@ -141,7 +141,12 @@ Each season also ships `ncaa_mfb_qa_{season}_summary.json`: the season aggregate
 findings — `schema_contract`, `null_rate`, `constant_column` and `rate_anomaly`
 against the previously published `ncaa_mfb_pbp_cfbfastr` season asset.
 
-**Nothing fails the build on QA.** `ncaa_mfb_data_build.qa.BLOCKING` is `False` and
+**From 2021 on, QA fails the build before anything is published**
+(`qa.BLOCKING_FROM`; earlier seasons only report): an `error_share` over
+`MAX_ERROR_SHARE`, or any `schema_contract`, `null_rate` or `constant_column` drift
+finding, raises after the summary is written. `rate_anomaly` stays report-only. From
+2025 on, a game failing the final-score check also fails the run (after publishing).
+The evidence per check is in the comment above `qa.BLOCKING`.
 `MAX_ERROR_SHARE` (0.05, ratcheted down from 0.85 on the R5 2026 republish: 336/340
 games error-free, `error_share` 0.0118, after sdv-py #560 closed
 `flags.no_play_counted_as_attempt` and `flags.no_play_yardage_credited`) is a ratchet
