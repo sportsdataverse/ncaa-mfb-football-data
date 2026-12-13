@@ -226,3 +226,24 @@ def test_summary_records_comparison_and_override(tmp_path, monkeypatch):
     (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
     s = json.loads(_qa_sidecar(df, 2020, tmp_path).read_text())
     assert s["drift_compared"] is False and s["drift_allowed"] is True
+
+
+def _counts(errors: int, games: int = 100) -> pl.DataFrame:
+    none = pl.Series([None] * games, dtype=pl.Utf8)
+    ok = [False] * errors + [True] * (games - errors)
+    return pl.DataFrame({"ok": ok, "failed_rule_ids": none, "warned_rule_ids": none})
+
+
+def test_exactly_five_percent_passes_six_holds():
+    at = qa.season_summary(_counts(5), 2026, processing_version="x")
+    assert at["error_share"] == 0.05 and at["threshold_exceeded"] is False
+    assert qa.gate_failures(at) == []
+    over = qa.season_summary(_counts(6), 2026, processing_version="x")
+    assert qa.gate_failures(over) == ["error_share 0.06 > 0.05"]
+
+
+def test_a_dropped_null_column_still_blocks(monkeypatch):
+    monkeypatch.delenv(qa.ALLOW_DRIFT_ENV, raising=False)
+    week1 = pl.DataFrame({"a": [1, 2], "b": [None, None]})
+    found = qa.drift_findings(week1.drop("b"), week1)
+    assert qa.gate_failures({**_summary(2026), "drift": found}) == ["drift schema_contract"]

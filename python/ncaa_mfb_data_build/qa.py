@@ -125,7 +125,9 @@ def drift_allowed() -> bool:
 
 def _blocks(finding: dict[str, Any]) -> bool:
     if finding["check"] == "schema_contract":
-        return finding["severity"] == "error" and str(finding.get("expected")) != "Null"
+        # a Null column filled in only reports; a Null column dropped (actual None) still blocks
+        filled = str(finding.get("expected")) == "Null" and finding.get("actual") is not None
+        return finding["severity"] == "error" and not filled
     return finding["check"] in BLOCKING_DRIFT
 
 
@@ -370,7 +372,8 @@ def season_summary(
         for cell in qa.get_column(col).drop_nulls().to_list() if games else []:
             for rule in filter(None, cell.split(",")):
                 counts[rule] = counts.get(rule, 0) + 1
-    error_share = 1 - share if share is not None else None
+    # from the counts, not 1 - share: 1 - 95/100 is 0.050000000000000044, which would hold 5/100
+    error_share = (games - error_free) / games if games else None
     return {
         "league": LEAGUE,
         "source": SOURCE,

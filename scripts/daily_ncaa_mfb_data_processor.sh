@@ -92,17 +92,22 @@ for i in $(seq "$START_YEAR" "$END_YEAR"); do
     if [ "$rc" = "0" ] || [ "$rc" = "3" ]; then
       sdv_commit_push "NCAA MFB Data Update (Start: $i End: $i)" mfb 2>&1 | tee -a "$LOGFILE"
       [ "${PIPESTATUS[0]}" = "0" ] || ANY_FAILED=1
-    elif [ "$rc" = "4" ]; then
-      sdv_commit_push "NCAA MFB QA gate summary (season $i, not published)" \
-        "mfb/qa/parquet/ncaa_mfb_qa_${i}_summary.json" 2>&1 | tee -a "$LOGFILE"
     fi
   fi
-  # A held season's build output was not published: put mfb back to HEAD so a
-  # later season's `git add mfb` cannot commit it (tracked files restored, the
-  # season's new untracked files removed).
+  # A held season's build output was not published: put mfb back to HEAD
+  # (tracked files restored, the season's new files removed) so neither a later
+  # season's `git add mfb` nor the summary push's rebase meets it; keep only the
+  # QA summary, committed when publishing.
   if [ "$rc" = "4" ]; then
+    SUMMARY="mfb/qa/parquet/ncaa_mfb_qa_${i}_summary.json"
+    HELD=$(mktemp); cp "$SUMMARY" "$HELD" 2>/dev/null
     git checkout -q -- mfb
     git clean -fq -- ":(glob)mfb/**/*_${i}.*"
+    if [ -s "$HELD" ] && [ -n "$PUBLISH" ] && [ "$PUBLISH" != "--dry-run" ]; then
+      cp "$HELD" "$SUMMARY"
+      sdv_commit_push "NCAA MFB QA gate summary (season $i, not published)" "$SUMMARY" 2>&1 | tee -a "$LOGFILE"
+    fi
+    rm -f "$HELD"
   fi
 done
 
