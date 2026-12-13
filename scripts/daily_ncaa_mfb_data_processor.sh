@@ -97,6 +97,13 @@ for i in $(seq "$START_YEAR" "$END_YEAR"); do
         "mfb/qa/parquet/ncaa_mfb_qa_${i}_summary.json" 2>&1 | tee -a "$LOGFILE"
     fi
   fi
+  # A held season's build output was not published: put mfb back to HEAD so a
+  # later season's `git add mfb` cannot commit it (tracked files restored, the
+  # season's new untracked files removed).
+  if [ "$rc" = "4" ]; then
+    git checkout -q -- mfb
+    git clean -fq -- ":(glob)mfb/**/*_${i}.*"
+  fi
 done
 
 echo "EXIT=$ANY_FAILED"
