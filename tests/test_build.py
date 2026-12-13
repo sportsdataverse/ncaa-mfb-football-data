@@ -159,9 +159,74 @@ def test_pbp_cfbfastr_gets_the_week_of_its_schedule_date(
         return pl.DataFrame({"game_id": [cid], "week": [kw["week"]]})
 
     monkeypatch.setattr(cfb, "to_cfbfastr", fake_to_cfbfastr)
+    monkeypatch.setattr(cfb, "add_ep_wp", lambda df, **kw: df)
+    monkeypatch.setattr(cfb, "most_recent_cfb_season", lambda: SEASON)  # no final to check
     df = builders.build_pbp_cfbfastr(SEASON, raw)
     assert seen == {"1": 1, "2": 14}
     assert df.sort("game_id").get_column("week").to_list() == [1, 14]
+
+
+HELD = {"completed": False}
+
+
+@pytest.mark.parametrize(
+    ("current", "scores", "expected", "calls_expected"),
+    [
+        (SEASON + 1, (21, 14), [True, True], [(4, {})]),
+        (SEASON + 1, (20, 14), [False, True], [(2, {}), (2, HELD)]),
+        (SEASON + 1, (21, 13), [False, True], [(2, {}), (2, HELD)]),
+        (SEASON + 1, (14, 21), [False, True], [(2, {}), (2, HELD)]),  # right scores, wrong teams
+        (SEASON, (20, 14), [True, True], [(4, {})]),  # current season: the page decides
+    ],
+)
+def test_pbp_cfbfastr_settles_past_games_only_on_their_official_final(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    current: int,
+    scores: tuple[int, int],
+    expected: list[bool],
+    calls_expected: list[tuple[int, dict[str, object]]],
+) -> None:
+    """In a past season the linescore final (A 21, B 14) decides: a game whose page ends on
+    it is final; one ending on any other score is scored with completed=False and marked not
+    final, even though its page reads complete. The current season keeps the page's reading."""
+    import sportsdataverse.cfb as cfb
+
+    raw = _raw_tree(tmp_path / "raw")
+    calls: list[tuple[int, dict[str, object]]] = []
+
+    def fake_to_cfbfastr(pbp: pl.DataFrame, **kw: object) -> pl.DataFrame:
+        cid = pbp["contest_id"][0]
+        home, away = scores if cid == "1" else (21, 14)
+        return pl.DataFrame(
+            {
+                "game_id": [cid, cid],
+                "play": [0, 1],
+                "pos_team": ["A", "A"],
+                "pos_team_score": [0, home],
+                "def_pos_team": ["B", "B"],
+                "def_pos_team_score": [0, away],
+                "game_completed": [True, True],  # every page reads complete
+            }
+        )
+
+    def fake_add_ep_wp(df: pl.DataFrame, **kw: object) -> pl.DataFrame:
+        calls.append((df.height, kw))
+        return df.with_columns(EPA=pl.lit(0.5))
+
+    monkeypatch.setattr(cfb, "to_cfbfastr", fake_to_cfbfastr)
+    monkeypatch.setattr(cfb, "add_ep_wp", fake_add_ep_wp)
+    monkeypatch.setattr(cfb, "most_recent_cfb_season", lambda: current)
+    df = builders.build_pbp_cfbfastr(SEASON, raw)
+    assert calls == calls_expected
+    assert df.select("game_id", "play").rows() == [("1", 0), ("1", 1), ("2", 0), ("2", 1)]
+    assert (
+        df.group_by("game_id", maintain_order=True)
+        .agg(pl.col("game_completed").first())["game_completed"]
+        .to_list()
+        == expected
+    )
+    assert df["EPA"].to_list() == [0.5] * 4 and "_row" not in df.columns
 
 
 def test_no_schedule_date_leaves_week_null(tmp_path: Path) -> None:

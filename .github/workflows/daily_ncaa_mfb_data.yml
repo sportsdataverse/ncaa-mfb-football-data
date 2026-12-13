@@ -32,6 +32,11 @@ on:
         description: 'End season (default: same as start)'
         required: false
         type: string
+      allow_drift:
+        description: 'Publish a deliberate schema/data change: QA drift only reports for this run (sets NCAA_MFB_QA_ALLOW_DRIFT=1)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -130,4 +135,5 @@ jobs:
           GH_TOKEN: ${{ secrets.SDV_GH_TOKEN }}   # gh release upload to sportsdataverse-data
           SDV_VENV_PYTHON: .venv/bin/python
           SDV_PY_HTTP_TIMEOUT: '30'
+          NCAA_MFB_QA_ALLOW_DRIFT: ${{ inputs.allow_drift && '1' || '' }}
         run: bash scripts/daily_ncaa_mfb_data_processor.sh -s "$START_YEAR" -e "${END_YEAR:-$START_YEAR}"
