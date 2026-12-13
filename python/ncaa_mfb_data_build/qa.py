@@ -9,18 +9,19 @@ report-only:
   the gate runs with ``league="cfb"`` and ``source="ncaa"``.
 
   **Most of the rule table evaluates, and every rule that does not is a
-  declared skip.** The stats.ncaa.org mapper emits a 105-column cfbfastR frame,
+  declared skip.** The stats.ncaa.org mapper emits a cfbfastR-shaped frame,
   not an ESPN processor frame, so until sdv-py #556 only the flag family and
   the attribution INFO rules had their columns -- 13 of 89 -- and the rest
   skipped silently. #556 gave ``source="ncaa"`` a ``SOURCE_COLUMNS`` alias view
   (ytg, down, possession, flags, attribution, plays and the score walk derived
   as identities on the mapper's own columns) plus a ``NOT_APPLICABLE`` table
-  that names, with a reason each, what the source cannot support. Today
-  **42 rules evaluate and 55 are explicitly not applicable** -- 47 at #556, plus
-  the eight V1b ``box.*`` rules scoped by #558 -- with nothing unaccounted for.
+  that names, with a reason each, what the source cannot support. At #558
+  **42 rules evaluated and 55 were explicitly not applicable** -- 47 at #556, plus
+  the eight V1b ``box.*`` rules -- with nothing unaccounted for; the sdv-py the
+  lock pins declares 53.
   Not applicable: the seven timeout rules (stats.ncaa.org carries no
-  timeouts-remaining counters), the EP/WP/EPA rules (``to_cfbfastr`` runs no
-  model on this path, by design), the box- and summary-backed rules (no
+  timeouts-remaining counters), the EP/WP/EPA rules (declared
+  before ``add_ep_wp`` filled those columns; sdv-py has yet to scope them in), the box- and summary-backed rules (no
   advBoxScore and no ESPN summary), and the ESPN-only fields (type ids,
   ``statYardage``, ``downDistanceText``). A not-applicable rule is counted in
   the report's ``n_not_applicable`` and listed in ``not_applicable``; it is

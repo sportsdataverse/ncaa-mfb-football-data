@@ -160,33 +160,61 @@ def test_pbp_cfbfastr_gets_the_week_of_its_schedule_date(
 
     monkeypatch.setattr(cfb, "to_cfbfastr", fake_to_cfbfastr)
     monkeypatch.setattr(cfb, "add_ep_wp", lambda df, **kw: df)
+    monkeypatch.setattr(cfb, "most_recent_cfb_season", lambda: SEASON)  # no final to check
     df = builders.build_pbp_cfbfastr(SEASON, raw)
     assert seen == {"1": 1, "2": 14}
     assert df.sort("game_id").get_column("week").to_list() == [1, 14]
 
 
-@pytest.mark.parametrize(("current", "expected"), [(SEASON + 1, True), (SEASON, None)])
-def test_pbp_cfbfastr_scores_every_game_with_ep_wp(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, current: int, expected: bool | None
+@pytest.mark.parametrize(
+    ("current", "scores", "expected"),
+    [
+        (SEASON + 1, (21, 14), [True, True]),
+        (SEASON + 1, (20, 14), [False, True]),
+        (SEASON + 1, (21, 13), [False, True]),
+        (SEASON, (21, 14), [False, False]),
+    ],
+)
+def test_pbp_cfbfastr_settles_only_past_games_on_their_official_final(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    current: int,
+    scores: tuple[int, int],
+    expected: list[bool],
 ) -> None:
-    """A past season settles every game; the current season lets each page's marker decide."""
+    """A past season marks a game final only when its page ends on the linescore final
+    (A 21, B 14); one ending elsewhere, and every current-season game, keeps the page's
+    reading. The season is scored in one add_ep_wp call."""
     import sportsdataverse.cfb as cfb
 
     raw = _raw_tree(tmp_path / "raw")
-    calls: list[object] = []
+    calls: list[pl.DataFrame] = []
+
+    def fake_to_cfbfastr(pbp: pl.DataFrame, **kw: object) -> pl.DataFrame:
+        cid = pbp["contest_id"][0]
+        return pl.DataFrame(
+            {
+                "game_id": [cid],
+                "pos_team": ["A"],
+                "pos_team_score": [scores[0] if cid == "1" else 21],
+                "def_pos_team": ["B"],
+                "def_pos_team_score": [scores[1] if cid == "1" else 14],
+                "game_completed": [False],
+            }
+        )
 
     def fake_add_ep_wp(df: pl.DataFrame, **kw: object) -> pl.DataFrame:
-        calls.append(kw["completed"])
+        assert not kw  # each game's own game_completed decides, never a season-wide flag
+        calls.append(df)
         return df.with_columns(EPA=pl.lit(0.5))
 
-    monkeypatch.setattr(
-        cfb, "to_cfbfastr", lambda pbp, **kw: pl.DataFrame({"game_id": [pbp["contest_id"][0]]})
-    )
+    monkeypatch.setattr(cfb, "to_cfbfastr", fake_to_cfbfastr)
     monkeypatch.setattr(cfb, "add_ep_wp", fake_add_ep_wp)
     monkeypatch.setattr(cfb, "most_recent_cfb_season", lambda: current)
-    df = builders.build_pbp_cfbfastr(SEASON, raw)
-    assert df.height and calls == [expected] * df.height
-    assert df.get_column("EPA").to_list() == [0.5] * df.height
+    df = builders.build_pbp_cfbfastr(SEASON, raw).sort("game_id")
+    assert len(calls) == 1 and calls[0].height == 2
+    assert df.get_column("game_completed").to_list() == expected
+    assert df.get_column("EPA").to_list() == [0.5, 0.5]
 
 
 def test_no_schedule_date_leaves_week_null(tmp_path: Path) -> None:

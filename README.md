@@ -109,7 +109,7 @@ gitignored `.ncaa_mfb_raw_cache/`. The raw repo is never cloned.
 | `mfb/teams/parquet/{ay}_div{11,12}.parquet` | `teams` (concat; `division` 11=FBS, 12=FCS) |
 | `mfb/schedules/parquet/{ay}.parquet` | `schedule` (one row per team-game, `contest_id`) |
 | `mfb/rosters/parquet/{ay}.parquet` | `rosters` (stats.ncaa.org `player_id`) |
-| `mfb/json/{contest_id}.json.gz` (per game) | `pbp`, `pbp_cfbfastr` (via sdv-py `to_cfbfastr`), `team_stats`, `player_stats` (`category` from the payload key), `drives`, `officials`, `linescore` |
+| `mfb/json/{contest_id}.json.gz` (per game) | `pbp`, `pbp_cfbfastr` (via sdv-py `to_cfbfastr`, then `add_ep_wp` for EP / WP), `team_stats`, `player_stats` (`category` from the payload key), `drives`, `officials`, `linescore` |
 | *(none — reads the built `pbp_cfbfastr` parquet)* | `qa` (validation verdict per game, a pre-publish gate from 2021; see below) |
 
 `contest_id` / `team_id` / `player_id` are NCAA **string** ids and stay `Utf8`.
@@ -146,7 +146,8 @@ against the previously published `ncaa_mfb_pbp_cfbfastr` season asset.
 `MAX_ERROR_SHARE`, a `null_rate` or `constant_column` drift finding, or a
 `schema_contract` error (a dropped column or changed dtype) raises after the summary is
 written; a new column and `rate_anomaly` only report. For a deliberate schema or data
-change, run once with `NCAA_MFB_QA_ALLOW_DRIFT=1` (drift then only reports). From 2025
+change, run once with `NCAA_MFB_QA_ALLOW_DRIFT=1` (drift then only reports; the workflow's
+`allow_drift` dispatch input sets it, and a scheduled run never does). From 2025
 on, a game failing the final-score check fails the run with exit 3, after publishing.
 A held season exits 4. Seasons under 100 games only report on the error share. The
 gate holds back `--dataset all` builds (the daily job, `run_publish.sh`); a single
@@ -158,9 +159,10 @@ The evidence per check is in the comment above `qa.BLOCKING`.
 games error-free, `error_share` 0.0118, after sdv-py #560 closed
 `flags.no_play_counted_as_attempt` and `flags.no_play_yardage_credited`) is a ratchet
 target lowered only with a ledger entry. Since sdv-py #556 gave `source="ncaa"` its
-own column aliases and an explicit not-applicable scope, **42 rules evaluate and 55
-are declared not applicable** (timeouts, EP/WP/EPA, box and the ESPN-only fields),
-with nothing unaccounted for — a skipped rule is listed in the report's
+own column aliases and an explicit not-applicable scope, every rule either evaluates or
+is declared not applicable (53 at the locked sdv-py: timeouts, EP/WP/EPA, box and the
+ESPN-only fields). The EP/WP/EPA rules stay off until sdv-py scopes them in for
+`source="ncaa"`, now that `add_ep_wp` fills those columns. Nothing goes unaccounted for — a skipped rule is listed in the report's
 `not_applicable`, never passed.
 
 **Season convention: STARTING year** — the football standard (cfbfastR / cfb /

@@ -165,12 +165,33 @@ def build_player_stats(season: int, raw: Path) -> pl.DataFrame:
     return pl.concat(frames, how="diagonal_relaxed")
 
 
+def _final_matches(df: pl.DataFrame, linescore: pl.DataFrame) -> bool:
+    """The page's last score equals the official linescore final for both teams, by name."""
+    from sportsdataverse.cfb.cfb_ncaa_cfbfastr import _norm_team
+
+    official = {
+        _norm_team(r["team"]): r["final"]
+        for r in linescore.group_by("team").agg(pl.col("final").max()).to_dicts()
+        if r["team"]
+    }
+    last = df.row(-1, named=True)
+    comp = {
+        last["pos_team"]: last["pos_team_score"],
+        last["def_pos_team"]: last["def_pos_team_score"],
+    }
+    return None not in comp.values() and all(
+        official.get(_norm_team(t)) == s for t, s in comp.items()
+    )
+
+
 def build_pbp_cfbfastr(season: int, raw: Path) -> pl.DataFrame:
     """cfbfastR-named play frame, per game via the graduated mapper, with EP / WP.
 
-    :func:`sportsdataverse.cfb.add_ep_wp` scores each game. A past season's games
-    are all final, so their last play settles even on the ~2.5% of pages that print
-    no "End of game" line; in the current season the page's own marker decides.
+    :func:`sportsdataverse.cfb.add_ep_wp` scores the whole season in one call (it works
+    game by game inside). Each game's ``game_completed`` comes from its page (an "End of
+    game" line, or a last printed clock of 0:00); in a past season a game whose page ends
+    on the official linescore final is also marked final, so its last play settles. A page
+    that ends anywhere else keeps the page's own reading rather than settling on a wrong final.
     """
     from sportsdataverse.cfb import add_ep_wp, most_recent_cfb_season, to_cfbfastr
     from sportsdataverse.cfb.cfb_ncaa_box import (
@@ -182,26 +203,30 @@ def build_pbp_cfbfastr(season: int, raw: Path) -> pl.DataFrame:
 
     frames = []
     weeks = season_weeks(raw, season)
-    completed = True if season < most_recent_cfb_season() else None
+    past = season < most_recent_cfb_season()
     for payload in iter_payloads(raw, season):
         pbp = _frame(payload.get("pbp") or [], PBP_SCHEMA)
         if not pbp.height:
             continue
+        linescore = _frame(payload.get("linescore") or [], LINESCORE_SCHEMA)
         df = to_cfbfastr(
             pbp,
             season=payload.get("season"),
             week=weeks.get(str(payload.get("contest_id"))),
             drives=_frame(payload.get("drives") or [], DRIVES_SCHEMA),
-            linescore=_frame(payload.get("linescore") or [], LINESCORE_SCHEMA),
+            linescore=linescore,
             drive_titles=_frame(payload.get("drive_titles") or [], DRIVE_TITLES_SCHEMA),
             ot_drives=_frame(payload.get("drives") or [], DRIVES_SCHEMA),
             scoring_summary=_frame(payload.get("scoring_summary") or [], SCORING_SUMMARY_SCHEMA),
         )
-        if df.height:
-            frames.append(_stamp(add_ep_wp(df, completed=completed), payload))
+        if not df.height:
+            continue
+        if past and linescore.height and _final_matches(df, linescore):
+            df = df.with_columns(game_completed=pl.lit(True))
+        frames.append(_stamp(df, payload))
     if not frames:
         return pl.DataFrame(schema={"game_id": pl.Utf8, "espn_game_id": pl.Utf8})
-    return pl.concat(frames, how="diagonal_relaxed")
+    return add_ep_wp(pl.concat(frames, how="diagonal_relaxed"))
 
 
 def build_validation_qa(season: int, base: Path) -> pl.DataFrame:
