@@ -94,7 +94,9 @@ BLOCKING = True
 BLOCKING_FROM = 2021
 #: Drift checks that fail an enforced season. ``schema_contract`` blocks only at
 #: ``error`` (a dropped column or a changed dtype); a new column is additive and
-#: only reports.
+#: only reports, and so does a dtype filled in from ``Null`` (a column all-null in
+#: an early-season release). The 136 snapshots start 2026-09-19, about 340 games
+#: in, so week-one builds are unmeasured.
 BLOCKING_DRIFT = frozenset({"schema_contract", "null_rate", "constant_column"})
 #: Set to ``1`` for the one run that publishes a deliberate schema or data change:
 #: drift then only reports (the error share still gates), and the new release
@@ -108,11 +110,22 @@ FINAL_SCORE_BLOCKING_FROM = 2025
 #: ``build`` exit code for "published, but a game failed the final-score check".
 #: Distinct from 1 so the daily script still commits what it published.
 FINAL_SCORE_EXIT = 3
+#: ``build`` exit code for "held by the QA gate, nothing published": the daily
+#: script commits only that season's QA summary, so the reason is kept.
+GATE_EXIT = 4
+#: Fewer games than this only report on the error share: one game is 1/n, and
+#: below 100 a single bad game is a fifth of the 0.05 headroom or more.
+BLOCKING_MIN_GAMES = 100
+
+
+def drift_allowed() -> bool:
+    """Whether :data:`ALLOW_DRIFT_ENV` is set for this run."""
+    return os.environ.get(ALLOW_DRIFT_ENV) == "1"
 
 
 def _blocks(finding: dict[str, Any]) -> bool:
     if finding["check"] == "schema_contract":
-        return finding["severity"] == "error"
+        return finding["severity"] == "error" and str(finding.get("expected")) != "Null"
     return finding["check"] in BLOCKING_DRIFT
 
 
@@ -126,10 +139,10 @@ def gate_failures(summary: dict[str, Any]) -> list[str]:
     if not enforced(summary["season"]):
         return []
     out = []
-    if summary["threshold_exceeded"]:
+    if summary["threshold_exceeded"] and (summary["games"] or 0) >= BLOCKING_MIN_GAMES:
         out.append(f"error_share {summary['error_share']} > {summary['max_error_share']}")
     hits = sorted({f["check"] for f in summary["drift"] if _blocks(f)})
-    if hits and os.environ.get(ALLOW_DRIFT_ENV) == "1":
+    if hits and drift_allowed():
         log.warning("qa %s: drift %s allowed by %s=1", summary["season"], hits, ALLOW_DRIFT_ENV)
     elif hits:
         out.append("drift " + ", ".join(hits))
@@ -396,8 +409,9 @@ def summary_path(parquet_path: str | Path) -> Path:
 def published_frame(url: str, columns: list[str] | None = None) -> pl.DataFrame | None:
     """The previously published season asset, or ``None`` when it cannot be read.
 
-    Best-effort by design: the drift gate is report-only, so a release that is
-    not there yet (a first publish) or a network hiccup must not fail a build.
+    Best-effort by design: a release that is not there yet (a season's first
+    build) or a network hiccup must not fail a build, so drift fails open and the
+    summary's ``drift_compared`` says so.
     """
     try:
         # use_pyarrow: polars 2.0's own reader asks for the footer with a suffix range, which

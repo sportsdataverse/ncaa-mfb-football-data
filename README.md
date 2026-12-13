@@ -148,8 +148,11 @@ against the previously published `ncaa_mfb_pbp_cfbfastr` season asset.
 written; a new column and `rate_anomaly` only report. For a deliberate schema or data
 change, run once with `NCAA_MFB_QA_ALLOW_DRIFT=1` (drift then only reports). From 2025
 on, a game failing the final-score check fails the run with exit 3, after publishing.
-The gate holds back `--dataset all` builds (the daily job, `run_publish.sh`);
-`run_historical_publish.sh` publishes per dataset, so there it only reports.
+A held season exits 4. Seasons under 100 games only report on the error share. The
+gate holds back `--dataset all` builds (the daily job, `run_publish.sh`); a single
+`--dataset X --publish` build and `run_historical_publish.sh` (per dataset) are not
+gated. Drift fails open when the previous release cannot be read (`drift_compared`
+false in the summary); `drift_allowed` records the override.
 The evidence per check is in the comment above `qa.BLOCKING`.
 `MAX_ERROR_SHARE` (0.05, ratcheted down from 0.85 on the R5 2026 republish: 336/340
 games error-free, `error_share` 0.0118, after sdv-py #560 closed

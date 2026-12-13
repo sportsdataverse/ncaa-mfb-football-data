@@ -105,6 +105,7 @@ def _summary(season: int, exceeded: bool = False, drift: tuple[str, ...] = ()) -
     """``drift`` entries are ``check`` or ``check:severity`` (default warn)."""
     return {
         "season": season,
+        "games": 300,
         "error_share": 0.2 if exceeded else 0.01,
         "max_error_share": qa.MAX_ERROR_SHARE,
         "threshold_exceeded": exceeded,
@@ -146,8 +147,10 @@ def test_enforced_season_raises_after_writing_the_summary(tmp_path, monkeypatch)
     monkeypatch.setattr(qa, "MAX_ERROR_SHARE", -1.0)  # any share exceeds
     df = qa.season_qa_frame(_pbp(), processing_version="0.1.4+test")
     (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
-    with pytest.raises(SystemExit, match="qa gate 2025: error_share .* nothing published"):
+    monkeypatch.setattr(qa, "BLOCKING_MIN_GAMES", 1)  # the fixture has three games
+    with pytest.raises(SystemExit) as exc:
         _qa_sidecar(df, 2025, tmp_path)
+    assert exc.value.code == qa.GATE_EXIT
     summary = tmp_path / "mfb" / "qa" / "parquet" / "ncaa_mfb_qa_2025_summary.json"
     s = json.loads(summary.read_text())
     assert s["blocking"] is True and s["threshold_exceeded"] is True
@@ -162,6 +165,7 @@ def test_a_gate_failure_publishes_nothing(tmp_path, monkeypatch):
     )
 
     monkeypatch.setattr(qa, "MAX_ERROR_SHARE", -1.0)  # any share exceeds
+    monkeypatch.setattr(qa, "BLOCKING_MIN_GAMES", 1)
     qa_df = qa.season_qa_frame(_pbp(), processing_version="0.1.4+test")
     (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
 
@@ -200,3 +204,25 @@ def test_final_score_check_fails_the_run_from_2025(tmp_path, monkeypatch, season
         dry_run=False,
     )
     assert cli._build(args) == rc
+
+
+def test_few_games_only_report():
+    few = {**_summary(2026, exceeded=True), "games": qa.BLOCKING_MIN_GAMES - 1}
+    assert qa.gate_failures(few) == []
+
+
+def test_a_dtype_filled_in_from_null_only_reports(monkeypatch):
+    monkeypatch.delenv(qa.ALLOW_DRIFT_ENV, raising=False)
+    week1 = pl.DataFrame({"a": [1, 2], "b": [None, None]})  # all-null early: dtype Null
+    later = pl.DataFrame({"a": [1, 2], "b": [1.5, 2.5]})
+    found = qa.drift_findings(later, week1)
+    assert any(f["check"] == "schema_contract" and f["severity"] == "error" for f in found)
+    assert qa.gate_failures({**_summary(2026), "drift": found}) == []
+
+
+def test_summary_records_comparison_and_override(tmp_path, monkeypatch):
+    monkeypatch.setenv(qa.ALLOW_DRIFT_ENV, "1")
+    df = qa.season_qa_frame(_pbp(), processing_version="0.1.4+test")
+    (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
+    s = json.loads(_qa_sidecar(df, 2020, tmp_path).read_text())
+    assert s["drift_compared"] is False and s["drift_allowed"] is True
