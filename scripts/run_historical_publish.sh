@@ -5,6 +5,12 @@
 # incremental work is `run_build.sh` / `run_publish.sh` for a single season --
 # reach for this only when re-materialising the whole history.
 #
+# QA GATE: this driver publishes one dataset per invocation, so a season's
+# datasets are uploaded before its `qa` build runs and the pre-publish gate
+# (python/ncaa_mfb_data_build/qa.py, BLOCKING_FROM) cannot hold them back --
+# here it only turns the `qa` step red. Use run_publish.sh (`--dataset all`)
+# when a gated season (2021+) must not publish on a failing QA.
+#
 #   bash scripts/run_historical_publish.sh                 # 2013..2025, all datasets
 #   START=2015 END=2010 bash scripts/run_historical_publish.sh
 #   DATASETS="pbp shots" bash scripts/run_historical_publish.sh

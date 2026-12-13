@@ -85,9 +85,17 @@ for i in $(seq "$START_YEAR" "$END_YEAR"); do
   # parquet must not reach the repo either. A failure during upload can leave the
   # release a step ahead of the repo until the next clean run re-commits.
   # Load-bearing subject -- downstream tooling parses the years out of it.
-  if [ "$rc" = "0" ] && [ -n "$PUBLISH" ] && [ "$PUBLISH" != "--dry-run" ]; then
-    sdv_commit_push "NCAA MFB Data Update (Start: $i End: $i)" mfb 2>&1 | tee -a "$LOGFILE"
-    [ "${PIPESTATUS[0]}" = "0" ] || ANY_FAILED=1
+  # rc 3 = published, but a game failed the final-score check: commit what was
+  # published so the repo keeps up with the release; the run still goes red.
+  # Any other failure commits only the QA summary (why a gated season was held).
+  if [ -n "$PUBLISH" ] && [ "$PUBLISH" != "--dry-run" ]; then
+    if [ "$rc" = "0" ] || [ "$rc" = "3" ]; then
+      sdv_commit_push "NCAA MFB Data Update (Start: $i End: $i)" mfb 2>&1 | tee -a "$LOGFILE"
+      [ "${PIPESTATUS[0]}" = "0" ] || ANY_FAILED=1
+    elif [ -f "mfb/qa/parquet/ncaa_mfb_qa_${i}_summary.json" ]; then
+      sdv_commit_push "NCAA MFB QA gate summary (season $i, not published)" \
+        "mfb/qa/parquet/ncaa_mfb_qa_${i}_summary.json" 2>&1 | tee -a "$LOGFILE"
+    fi
   fi
 done
 

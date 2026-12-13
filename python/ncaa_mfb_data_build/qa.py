@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -77,8 +78,8 @@ SOURCE = "ncaa"
 MAX_ERROR_SHARE = 0.05
 
 #: The ratchet (2026-12-13, ACC-2026-0206). Evidence: 136 committed
-#: ``_summary.json`` versions, 2026-09-19 to 12-12 (ClaudeCowork handoff
-#: ``2026-12-13-acc0206-data-integrity-v3-RESTART.md``):
+#: ``_summary.json`` versions, 2026-09-19 to 12-12 (ClaudeCowork
+#: ``notes/2026-12-13-v2-ratchet-evidence.md``):
 #:
 #: * error share: 2021-2025 never over 0.05 (max .0453/.0321/.0363/.0216/.0226);
 #:   2026 .0146-.0220 over 91 summaries. 2013 is still over (.0918) and
@@ -91,13 +92,28 @@ MAX_ERROR_SHARE = 0.05
 BLOCKING = True
 #: First season the gate enforces; a history rebuild of an earlier season only reports.
 BLOCKING_FROM = 2021
-#: Drift checks that fail an enforced season (any severity).
+#: Drift checks that fail an enforced season. ``schema_contract`` blocks only at
+#: ``error`` (a dropped column or a changed dtype); a new column is additive and
+#: only reports.
 BLOCKING_DRIFT = frozenset({"schema_contract", "null_rate", "constant_column"})
+#: Set to ``1`` for the one run that publishes a deliberate schema or data change:
+#: drift then only reports (the error share still gates), and the new release
+#: becomes the next run's baseline. Without it such a change could never publish.
+ALLOW_DRIFT_ENV = "NCAA_MFB_QA_ALLOW_DRIFT"
 #: The final-score check (``cli._write_qa``) fails the run from this season on:
 #: 2025 and 2026 flagged 0 games in all 154 ``qa_pbp_vs_linescore`` snapshots,
 #: 2013-2024 flag 1-6 games each. It runs after publishing, so it turns the run
-#: red; it does not hold the data back.
+#: red (exit :data:`FINAL_SCORE_EXIT`); it does not hold the data back.
 FINAL_SCORE_BLOCKING_FROM = 2025
+#: ``build`` exit code for "published, but a game failed the final-score check".
+#: Distinct from 1 so the daily script still commits what it published.
+FINAL_SCORE_EXIT = 3
+
+
+def _blocks(finding: dict[str, Any]) -> bool:
+    if finding["check"] == "schema_contract":
+        return finding["severity"] == "error"
+    return finding["check"] in BLOCKING_DRIFT
 
 
 def enforced(season: int) -> bool:
@@ -112,8 +128,10 @@ def gate_failures(summary: dict[str, Any]) -> list[str]:
     out = []
     if summary["threshold_exceeded"]:
         out.append(f"error_share {summary['error_share']} > {summary['max_error_share']}")
-    hits = sorted({f["check"] for f in summary["drift"] if f["check"] in BLOCKING_DRIFT})
-    if hits:
+    hits = sorted({f["check"] for f in summary["drift"] if _blocks(f)})
+    if hits and os.environ.get(ALLOW_DRIFT_ENV) == "1":
+        log.warning("qa %s: drift %s allowed by %s=1", summary["season"], hits, ALLOW_DRIFT_ENV)
+    elif hits:
         out.append("drift " + ", ".join(hits))
     return out
 

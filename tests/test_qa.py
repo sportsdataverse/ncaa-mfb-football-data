@@ -102,12 +102,13 @@ def test_published_frame_is_best_effort(tmp_path):
 
 
 def _summary(season: int, exceeded: bool = False, drift: tuple[str, ...] = ()) -> dict:
+    """``drift`` entries are ``check`` or ``check:severity`` (default warn)."""
     return {
         "season": season,
         "error_share": 0.2 if exceeded else 0.01,
         "max_error_share": qa.MAX_ERROR_SHARE,
         "threshold_exceeded": exceeded,
-        "drift": [{"check": c, "severity": "warn"} for c in drift],
+        "drift": [dict(zip(("check", "severity"), (c + ":warn").split(":")[:2])) for c in drift],
     }
 
 
@@ -118,10 +119,27 @@ def test_gate_enforces_from_2021_only():
     assert qa.gate_failures(_summary(2021, exceeded=True)) == ["error_share 0.2 > 0.05"]
 
 
-def test_gate_drift_checks():
-    out = qa.gate_failures(_summary(2026, drift=("rate_anomaly", "null_rate", "schema_contract")))
-    assert out == ["drift null_rate, schema_contract"]  # rate_anomaly only reports
-    assert qa.gate_failures(_summary(2026, drift=("rate_anomaly",))) == []
+def test_gate_drift_checks(monkeypatch):
+    monkeypatch.delenv(qa.ALLOW_DRIFT_ENV, raising=False)
+    drift = ("rate_anomaly", "null_rate", "schema_contract:error")
+    assert qa.gate_failures(_summary(2026, drift=drift)) == ["drift null_rate, schema_contract"]
+    # a new column (schema_contract warn) and rate_anomaly only report
+    assert qa.gate_failures(_summary(2026, drift=("rate_anomaly", "schema_contract"))) == []
+
+
+def test_real_drift_new_column_reports_dropped_column_blocks(monkeypatch):
+    monkeypatch.delenv(qa.ALLOW_DRIFT_ENV, raising=False)
+    prev = pl.DataFrame({"a": [1, 2], "b": [1.0, 2.0]})
+    added = qa.drift_findings(prev.with_columns(c=pl.lit(1)), prev)
+    assert qa.gate_failures({**_summary(2026), "drift": added}) == []
+    dropped = qa.drift_findings(prev.drop("b"), prev)
+    assert qa.gate_failures({**_summary(2026), "drift": dropped}) == ["drift schema_contract"]
+
+
+def test_allow_drift_env_lets_a_deliberate_change_publish(monkeypatch):
+    monkeypatch.setenv(qa.ALLOW_DRIFT_ENV, "1")
+    assert qa.gate_failures(_summary(2026, drift=("schema_contract:error",))) == []
+    assert qa.gate_failures(_summary(2026, exceeded=True)) != []  # error share still gates
 
 
 def test_enforced_season_raises_after_writing_the_summary(tmp_path, monkeypatch):
@@ -143,9 +161,13 @@ def test_a_gate_failure_publishes_nothing(tmp_path, monkeypatch):
         publish, "publish_dataset", lambda spec, *a, **k: published.append(spec.name)
     )
 
+    monkeypatch.setattr(qa, "MAX_ERROR_SHARE", -1.0)  # any share exceeds
+    qa_df = qa.season_qa_frame(_pbp(), processing_version="0.1.4+test")
+    (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
+
     def build(spec, season, base, raw, release):
-        if spec.name == "qa":
-            raise SystemExit("qa gate")
+        if spec.name == "qa":  # the real sidecar, so removing the gate turns this red
+            cli._qa_sidecar(qa_df, season, base)
 
     monkeypatch.setattr(cli, "build_dataset", build)
     args = argparse.Namespace(
@@ -162,7 +184,7 @@ def test_a_gate_failure_publishes_nothing(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("season", "flagged", "rc"), [(2026, 1, 1), (2025, 2, 1), (2024, 3, 0), (2026, 0, 0)]
+    ("season", "flagged", "rc"), [(2026, 1, 3), (2025, 2, 3), (2024, 3, 0), (2026, 0, 0)]
 )
 def test_final_score_check_fails_the_run_from_2025(tmp_path, monkeypatch, season, flagged, rc):
     from ncaa_mfb_data_build import cli

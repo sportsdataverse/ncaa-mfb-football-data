@@ -152,7 +152,7 @@ def _build(args: argparse.Namespace) -> int:
         flagged = _write_qa(args.season, base)
         if flagged and args.season >= qa.FINAL_SCORE_BLOCKING_FROM:
             log.error("qa %s: %d game(s) fail the final-score check", args.season, flagged)
-            return 1
+            return qa.FINAL_SCORE_EXIT
     return 0
 
 

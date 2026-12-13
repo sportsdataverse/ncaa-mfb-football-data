@@ -143,9 +143,13 @@ against the previously published `ncaa_mfb_pbp_cfbfastr` season asset.
 
 **From 2021 on, QA fails the build before anything is published**
 (`qa.BLOCKING_FROM`; earlier seasons only report): an `error_share` over
-`MAX_ERROR_SHARE`, or any `schema_contract`, `null_rate` or `constant_column` drift
-finding, raises after the summary is written. `rate_anomaly` stays report-only. From
-2025 on, a game failing the final-score check also fails the run (after publishing).
+`MAX_ERROR_SHARE`, a `null_rate` or `constant_column` drift finding, or a
+`schema_contract` error (a dropped column or changed dtype) raises after the summary is
+written; a new column and `rate_anomaly` only report. For a deliberate schema or data
+change, run once with `NCAA_MFB_QA_ALLOW_DRIFT=1` (drift then only reports). From 2025
+on, a game failing the final-score check fails the run with exit 3, after publishing.
+The gate holds back `--dataset all` builds (the daily job, `run_publish.sh`);
+`run_historical_publish.sh` publishes per dataset, so there it only reports.
 The evidence per check is in the comment above `qa.BLOCKING`.
 `MAX_ERROR_SHARE` (0.05, ratcheted down from 0.85 on the R5 2026 republish: 336/340
 games error-free, `error_share` 0.0118, after sdv-py #560 closed
