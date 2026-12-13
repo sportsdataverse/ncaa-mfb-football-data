@@ -1,7 +1,8 @@
-"""Report-only QA stage: per-game validation + pre-publish drift, published as ``ncaa_mfb_qa``.
+"""QA stage: per-game validation + pre-publish drift, published as ``ncaa_mfb_qa``.
 
-Two gates, neither of which can fail a build in this revision
-(:data:`BLOCKING` is ``False`` -- V2 ships report-only and ratchets):
+Two gates. For seasons at or after :data:`BLOCKING_FROM` both fail the build
+before anything is published (see :func:`gate_failures`); earlier seasons stay
+report-only:
 
 * **per game** -- :func:`sportsdataverse.validation.validate_game` over each
   game's slice of ``pbp_cfbfastr``. The mapper output is cfbfastR-shaped, so
@@ -43,6 +44,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -75,9 +77,79 @@ SOURCE = "ncaa"
 #: "V2 QA assets PUBLISHED", gotcha (3), and 04:05 EDT, "NCAA-RULES -> PR #556".
 MAX_ERROR_SHARE = 0.05
 
-#: Report-only. The build logs the summary and publishes the asset; it never
-#: fails on QA. Flipping this to ``True`` is the ratchet step, its own PR.
-BLOCKING = False
+#: The ratchet (2026-12-13, ACC-2026-0206). Evidence: 136 committed
+#: ``_summary.json`` versions, 2026-09-19 to 12-12 (ClaudeCowork
+#: ``notes/2026-12-13-v2-ratchet-evidence.md``):
+#:
+#: * error share: 2021-2025 never over 0.05 (max .0453/.0321/.0363/.0216/.0226);
+#:   2026 .0146-.0220 over 91 summaries. 2013 is still over (.0918) and
+#:   2013-2020 tripped on 10-04, so they stay report-only.
+#: * drift ``schema_contract`` / ``null_rate`` / ``constant_column``: 0 findings
+#:   in all 136 snapshots, while ``rate_anomaly`` fired in 30 -- so the
+#:   comparison is live, not an empty no-op. ``rate_anomaly`` stays report-only.
+#:
+#: A failing season raises before ``cli._build`` publishes anything.
+BLOCKING = True
+#: First season the gate enforces; a history rebuild of an earlier season only reports.
+BLOCKING_FROM = 2021
+#: Drift checks that fail an enforced season. ``schema_contract`` blocks only at
+#: ``error`` (a dropped column or a changed dtype); a new column is additive and
+#: only reports, and so does a dtype filled in from ``Null`` (a column all-null in
+#: an early-season release). The 136 snapshots start 2026-09-19, about 340 games
+#: in, so week-one builds are unmeasured.
+BLOCKING_DRIFT = frozenset({"schema_contract", "null_rate", "constant_column"})
+#: Set to ``1`` for the one run that publishes a deliberate schema or data change:
+#: drift then only reports (the error share still gates), and the new release
+#: becomes the next run's baseline. Without it such a change could never publish.
+ALLOW_DRIFT_ENV = "NCAA_MFB_QA_ALLOW_DRIFT"
+#: The final-score check (``cli._write_qa``) fails the run from this season on:
+#: 2025 and 2026 flagged 0 games in all 154 ``qa_pbp_vs_linescore`` snapshots,
+#: 2013-2024 flag 1-6 games each. It runs after publishing, so it turns the run
+#: red (exit :data:`FINAL_SCORE_EXIT`); it does not hold the data back.
+FINAL_SCORE_BLOCKING_FROM = 2025
+#: ``build`` exit code for "published, but a game failed the final-score check".
+#: Distinct from 1 so the daily script still commits what it published.
+FINAL_SCORE_EXIT = 3
+#: ``build`` exit code for "held by the QA gate, nothing published": the daily
+#: script commits only that season's QA summary, so the reason is kept.
+GATE_EXIT = 4
+#: Fewer games than this only report on the error share: one game is 1/n, and
+#: below 100 a single bad game is a fifth of the 0.05 headroom or more.
+BLOCKING_MIN_GAMES = 100
+
+
+def drift_allowed() -> bool:
+    """Whether :data:`ALLOW_DRIFT_ENV` is set for this run."""
+    return os.environ.get(ALLOW_DRIFT_ENV) == "1"
+
+
+def _blocks(finding: dict[str, Any]) -> bool:
+    if finding["check"] == "schema_contract":
+        # a Null column filled in only reports; a Null column dropped (actual None) still blocks
+        filled = str(finding.get("expected")) == "Null" and finding.get("actual") is not None
+        return finding["severity"] == "error" and not filled
+    return finding["check"] in BLOCKING_DRIFT
+
+
+def enforced(season: int) -> bool:
+    """Whether the QA gate fails ``season``'s build (vs only reporting)."""
+    return BLOCKING and season >= BLOCKING_FROM
+
+
+def gate_failures(summary: dict[str, Any]) -> list[str]:
+    """Reasons an enforced season fails its QA gate; ``[]`` passes (or only reports)."""
+    if not enforced(summary["season"]):
+        return []
+    out = []
+    if summary["threshold_exceeded"] and (summary["games"] or 0) >= BLOCKING_MIN_GAMES:
+        out.append(f"error_share {summary['error_share']} > {summary['max_error_share']}")
+    hits = sorted({f["check"] for f in summary["drift"] if _blocks(f)})
+    if hits and drift_allowed():
+        log.warning("qa %s: drift %s allowed by %s=1", summary["season"], hits, ALLOW_DRIFT_ENV)
+    elif hits:
+        out.append("drift " + ", ".join(hits))
+    return out
+
 
 #: One row per validated game. ``failed_rule_ids`` / ``warned_rule_ids`` are
 #: comma-joined rather than ``List(Utf8)`` so the same frame serialises to
@@ -300,7 +372,8 @@ def season_summary(
         for cell in qa.get_column(col).drop_nulls().to_list() if games else []:
             for rule in filter(None, cell.split(",")):
                 counts[rule] = counts.get(rule, 0) + 1
-    error_share = 1 - share if share is not None else None
+    # from the counts, not 1 - share: 1 - 95/100 is 0.050000000000000044, which would hold 5/100
+    error_share = (games - error_free) / games if games else None
     return {
         "league": LEAGUE,
         "source": SOURCE,
@@ -313,7 +386,7 @@ def season_summary(
         "error_share": round(error_share, 4) if error_share is not None else None,
         "max_error_share": MAX_ERROR_SHARE,
         "threshold_exceeded": (None if error_share is None else error_share > MAX_ERROR_SHARE),
-        "blocking": BLOCKING,
+        "blocking": enforced(int(season)),
         "counts_by_rule": dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))),
         "drift": drift or [],
     }
@@ -339,8 +412,9 @@ def summary_path(parquet_path: str | Path) -> Path:
 def published_frame(url: str, columns: list[str] | None = None) -> pl.DataFrame | None:
     """The previously published season asset, or ``None`` when it cannot be read.
 
-    Best-effort by design: the drift gate is report-only, so a release that is
-    not there yet (a first publish) or a network hiccup must not fail a build.
+    Best-effort by design: a release that is not there yet (a season's first
+    build) or a network hiccup must not fail a build, so drift fails open and the
+    summary's ``drift_compared`` says so.
     """
     try:
         # use_pyarrow: polars 2.0's own reader asks for the footer with a suffix range, which

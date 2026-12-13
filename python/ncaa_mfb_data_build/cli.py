@@ -99,26 +99,35 @@ def build_dataset(
 def _qa_sidecar(qa_df: pl.DataFrame, season: int, base: Path) -> Path:
     """Write the QA season ``_summary.json``: the aggregate + the drift gate.
 
-    Report-only and best-effort: with no previous release to compare against
-    the drift list is simply empty. Nothing here can fail a build.
+    Drift fails open: when the previous release cannot be read (a season's first
+    build, or a network failure) the drift list is empty and ``drift_compared`` in
+    the summary is false; the error-share gate still runs. For an enforced season
+    (``qa.enforced``) a failing gate exits ``qa.GATE_EXIT`` after the summary is
+    written, which stops ``_build`` before it publishes any dataset.
     """
     from ncaa_mfb_data_build import qa
 
     cf = REGISTRY["pbp_cfbfastr"]
     cf_path = base / "mfb" / cf.name / "parquet" / f"{cf.tag}_{season}.parquet"
     drift: list = []
+    prev = None
     if cf_path.is_file():
-        drift = qa.drift_findings(
-            pl.read_parquet(cf_path),
-            qa.published_frame(qa.published_url(cf.tag, cf.tag, season)),
-        )
+        prev = qa.published_frame(qa.published_url(cf.tag, cf.tag, season))
+        drift = qa.drift_findings(pl.read_parquet(cf_path), prev)
     summary = qa.season_summary(
         qa_df, season, processing_version=qa.processing_version(), drift=drift
     )
+    summary["drift_compared"] = prev is not None
+    summary["drift_allowed"] = qa.drift_allowed()
     qa.log_summary(summary)
     spec = REGISTRY["qa"]
     out = base / "mfb" / spec.name / "parquet" / f"{spec.tag}_{season}.parquet"
-    return qa.write_summary(summary, qa.summary_path(out))
+    path = qa.write_summary(summary, qa.summary_path(out))
+    failures = qa.gate_failures(summary)
+    if failures:
+        log.error("qa gate %s: %s -- nothing published", season, "; ".join(failures))
+        raise SystemExit(qa.GATE_EXIT)
+    return path
 
 
 def _build(args: argparse.Namespace) -> int:
@@ -141,18 +150,26 @@ def _build(args: argparse.Namespace) -> int:
                 continue
             publish.publish_dataset(REGISTRY[name], args.season, base=base, dry_run=args.dry_run)
     if args.dataset == "all":
-        _write_qa(args.season, base)
+        from ncaa_mfb_data_build import qa
+
+        flagged = _write_qa(args.season, base)
+        if flagged and args.season >= qa.FINAL_SCORE_BLOCKING_FROM:
+            log.error("qa %s: %d game(s) fail the final-score check", args.season, flagged)
+            return qa.FINAL_SCORE_EXIT
     return 0
 
 
-def _write_qa(season: int, base: Path) -> None:
-    """Final-score QA frame -> committed ``mfb/qa/`` (small, never released)."""
+def _write_qa(season: int, base: Path) -> int:
+    """Final-score QA frame -> committed ``mfb/qa/`` (small, never released).
+
+    Returns the number of flagged games (final score known and not matched).
+    """
     from ncaa_mfb_data_build import builders
 
     cf_p = base / "mfb" / "pbp_cfbfastr" / "parquet" / f"ncaa_mfb_pbp_cfbfastr_{season}.parquet"
     ls_p = base / "mfb" / "linescore" / "parquet" / f"ncaa_mfb_linescore_{season}.parquet"
     if not (cf_p.is_file() and ls_p.is_file()):
-        return
+        return 0
     qa = builders.build_qa(season, pl.read_parquet(cf_p), pl.read_parquet(ls_p))
     out = base / "mfb" / "qa" / f"qa_pbp_vs_linescore_{season}.parquet"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -167,6 +184,7 @@ def _write_qa(season: int, base: Path) -> None:
         unv,
         qa.height - ok - unv,
     )
+    return int(qa.height - ok - unv)
 
 
 def _check(args: argparse.Namespace) -> int:

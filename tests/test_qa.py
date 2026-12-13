@@ -7,10 +7,12 @@ published comparison frame is passed in, never downloaded.
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
 import polars as pl
+import pytest
 
 from ncaa_mfb_data_build import qa
 from ncaa_mfb_data_build.cli import _qa_sidecar
@@ -67,12 +69,12 @@ def test_empty_season_keeps_the_documented_schema():
 def test_season_summary_sidecar(tmp_path):
     df = qa.season_qa_frame(_pbp(), processing_version="0.1.4+test")
     (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
-    path = _qa_sidecar(df, 2025, tmp_path)
+    path = _qa_sidecar(df, 2020, tmp_path)  # before BLOCKING_FROM: reports, never raises
     s = json.loads(path.read_text())
-    assert s["games"] == 3 and s["season"] == 2025
+    assert s["games"] == 3 and s["season"] == 2020
     assert s["league"] == "cfb" and s["source"] == "ncaa"
     assert s["max_error_share"] == qa.MAX_ERROR_SHARE
-    assert s["blocking"] is False, "V2 ships report-only"
+    assert s["blocking"] is False, "seasons before BLOCKING_FROM only report"
     assert s["threshold_exceeded"] is (s["error_share"] > qa.MAX_ERROR_SHARE)
     assert s["drift"] == []  # no pbp_cfbfastr parquet under tmp_path
     assert sum(s["counts_by_rule"].values()) >= s["games"] - s["games_error_free"]
@@ -97,3 +99,151 @@ def test_drift_gate_reports_schema_null_constant_and_mean_shift():
 
 def test_published_frame_is_best_effort(tmp_path):
     assert qa.published_frame(str(tmp_path / "no-such-release.parquet")) is None
+
+
+def _summary(season: int, exceeded: bool = False, drift: tuple[str, ...] = ()) -> dict:
+    """``drift`` entries are ``check`` or ``check:severity`` (default warn)."""
+    return {
+        "season": season,
+        "games": 300,
+        "error_share": 0.2 if exceeded else 0.01,
+        "max_error_share": qa.MAX_ERROR_SHARE,
+        "threshold_exceeded": exceeded,
+        "drift": [dict(zip(("check", "severity"), (c + ":warn").split(":")[:2])) for c in drift],
+    }
+
+
+def test_gate_enforces_from_2021_only():
+    assert qa.BLOCKING and qa.BLOCKING_FROM == 2021
+    assert qa.gate_failures(_summary(2020, exceeded=True, drift=("schema_contract",))) == []
+    assert qa.gate_failures(_summary(2021)) == []
+    assert qa.gate_failures(_summary(2021, exceeded=True)) == ["error_share 0.2 > 0.05"]
+
+
+def test_gate_drift_checks(monkeypatch):
+    monkeypatch.delenv(qa.ALLOW_DRIFT_ENV, raising=False)
+    drift = ("rate_anomaly", "null_rate", "schema_contract:error")
+    assert qa.gate_failures(_summary(2026, drift=drift)) == ["drift null_rate, schema_contract"]
+    # a new column (schema_contract warn) and rate_anomaly only report
+    assert qa.gate_failures(_summary(2026, drift=("rate_anomaly", "schema_contract"))) == []
+
+
+def test_real_drift_new_column_reports_dropped_column_blocks(monkeypatch):
+    monkeypatch.delenv(qa.ALLOW_DRIFT_ENV, raising=False)
+    prev = pl.DataFrame({"a": [1, 2], "b": [1.0, 2.0]})
+    added = qa.drift_findings(prev.with_columns(c=pl.lit(1)), prev)
+    assert qa.gate_failures({**_summary(2026), "drift": added}) == []
+    dropped = qa.drift_findings(prev.drop("b"), prev)
+    assert qa.gate_failures({**_summary(2026), "drift": dropped}) == ["drift schema_contract"]
+
+
+def test_allow_drift_env_lets_a_deliberate_change_publish(monkeypatch):
+    monkeypatch.setenv(qa.ALLOW_DRIFT_ENV, "1")
+    assert qa.gate_failures(_summary(2026, drift=("schema_contract:error",))) == []
+    assert qa.gate_failures(_summary(2026, exceeded=True)) != []  # error share still gates
+
+
+def test_enforced_season_raises_after_writing_the_summary(tmp_path, monkeypatch):
+    monkeypatch.setattr(qa, "MAX_ERROR_SHARE", -1.0)  # any share exceeds
+    df = qa.season_qa_frame(_pbp(), processing_version="0.1.4+test")
+    (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
+    monkeypatch.setattr(qa, "BLOCKING_MIN_GAMES", 1)  # the fixture has three games
+    with pytest.raises(SystemExit) as exc:
+        _qa_sidecar(df, 2025, tmp_path)
+    assert exc.value.code == qa.GATE_EXIT
+    summary = tmp_path / "mfb" / "qa" / "parquet" / "ncaa_mfb_qa_2025_summary.json"
+    s = json.loads(summary.read_text())
+    assert s["blocking"] is True and s["threshold_exceeded"] is True
+
+
+def test_a_gate_failure_publishes_nothing(tmp_path, monkeypatch):
+    from ncaa_mfb_data_build import cli, publish
+
+    published: list[str] = []
+    monkeypatch.setattr(
+        publish, "publish_dataset", lambda spec, *a, **k: published.append(spec.name)
+    )
+
+    monkeypatch.setattr(qa, "MAX_ERROR_SHARE", -1.0)  # any share exceeds
+    monkeypatch.setattr(qa, "BLOCKING_MIN_GAMES", 1)
+    qa_df = qa.season_qa_frame(_pbp(), processing_version="0.1.4+test")
+    (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
+
+    def build(spec, season, base, raw, release):
+        if spec.name == "qa":  # the real sidecar, so removing the gate turns this red
+            cli._qa_sidecar(qa_df, season, base)
+
+    monkeypatch.setattr(cli, "build_dataset", build)
+    args = argparse.Namespace(
+        raw_root=str(tmp_path),
+        season=2026,
+        base=str(tmp_path),
+        dataset="all",
+        publish=True,
+        dry_run=False,
+    )
+    with pytest.raises(SystemExit):
+        cli._build(args)
+    assert published == []
+
+
+@pytest.mark.parametrize(
+    ("season", "flagged", "rc"), [(2026, 1, 3), (2025, 2, 3), (2024, 3, 0), (2026, 0, 0)]
+)
+def test_final_score_check_fails_the_run_from_2025(tmp_path, monkeypatch, season, flagged, rc):
+    from ncaa_mfb_data_build import cli
+
+    monkeypatch.setattr(cli, "build_dataset", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_write_qa", lambda s, b: flagged)
+    args = argparse.Namespace(
+        raw_root=str(tmp_path),
+        season=season,
+        base=str(tmp_path),
+        dataset="all",
+        publish=False,
+        dry_run=False,
+    )
+    assert cli._build(args) == rc
+
+
+def test_few_games_only_report():
+    few = {**_summary(2026, exceeded=True), "games": qa.BLOCKING_MIN_GAMES - 1}
+    assert qa.gate_failures(few) == []
+
+
+def test_a_dtype_filled_in_from_null_only_reports(monkeypatch):
+    monkeypatch.delenv(qa.ALLOW_DRIFT_ENV, raising=False)
+    week1 = pl.DataFrame({"a": [1, 2], "b": [None, None]})  # all-null early: dtype Null
+    later = pl.DataFrame({"a": [1, 2], "b": [1.5, 2.5]})
+    found = qa.drift_findings(later, week1)
+    assert any(f["check"] == "schema_contract" and f["severity"] == "error" for f in found)
+    assert qa.gate_failures({**_summary(2026), "drift": found}) == []
+
+
+def test_summary_records_comparison_and_override(tmp_path, monkeypatch):
+    monkeypatch.setenv(qa.ALLOW_DRIFT_ENV, "1")
+    df = qa.season_qa_frame(_pbp(), processing_version="0.1.4+test")
+    (tmp_path / "mfb" / "qa" / "parquet").mkdir(parents=True)
+    s = json.loads(_qa_sidecar(df, 2020, tmp_path).read_text())
+    assert s["drift_compared"] is False and s["drift_allowed"] is True
+
+
+def _counts(errors: int, games: int = 100) -> pl.DataFrame:
+    none = pl.Series([None] * games, dtype=pl.Utf8)
+    ok = [False] * errors + [True] * (games - errors)
+    return pl.DataFrame({"ok": ok, "failed_rule_ids": none, "warned_rule_ids": none})
+
+
+def test_exactly_five_percent_passes_six_holds():
+    at = qa.season_summary(_counts(5), 2026, processing_version="x")
+    assert at["error_share"] == 0.05 and at["threshold_exceeded"] is False
+    assert qa.gate_failures(at) == []
+    over = qa.season_summary(_counts(6), 2026, processing_version="x")
+    assert qa.gate_failures(over) == ["error_share 0.06 > 0.05"]
+
+
+def test_a_dropped_null_column_still_blocks(monkeypatch):
+    monkeypatch.delenv(qa.ALLOW_DRIFT_ENV, raising=False)
+    week1 = pl.DataFrame({"a": [1, 2], "b": [None, None]})
+    found = qa.drift_findings(week1.drop("b"), week1)
+    assert qa.gate_failures({**_summary(2026), "drift": found}) == ["drift schema_contract"]
