@@ -3,16 +3,16 @@
   "source": "ncaa",
   "season": 2026,
   "processing_version": "0.2.0b1+d192fe2d",
-  "built_at": "2026-12-12 15:46:02 UTC",
-  "games": 1639,
-  "games_error_free": 1608,
+  "built_at": "2026-12-13 15:50:09 UTC",
+  "games": 1644,
+  "games_error_free": 1613,
   "error_free_share": 0.9811,
   "error_share": 0.0189,
   "max_error_share": 0.05,
   "threshold_exceeded": false,
-  "blocking": false,
+  "blocking": true,
   "counts_by_rule": {
-    "clock.monotone_within_period": 409,
+    "clock.monotone_within_period": 410,
     "score.change_on_non_scoring_play": 77,
     "score.scoring_play_without_change": 43,
     "ytg.continuity": 43,
@@ -24,5 +24,7 @@
     "plays.kickoff_count_matches_scores": 1,
     "ytg.td_start_eq_yards_gained": 1
   },
-  "drift": []
+  "drift": [],
+  "drift_compared": true,
+  "drift_allowed": false
 }
