@@ -1,7 +1,8 @@
 """Offline tests for the report-only QA stage (``ncaa_mfb_data_build.qa``).
 
 Real inputs only: three real games cut from the published
-``ncaa_mfb_pbp_cfbfastr_2025`` asset (``tests/fixtures/``). No network -- the
+``ncaa_mfb_pbp_cfbfastr_2025`` asset (``tests/fixtures/``), from before ``add_ep_wp``
+added its EP/WP columns (a test that needs them scores the fixture itself). No network -- the
 published comparison frame is passed in, never downloaded.
 """
 
@@ -57,8 +58,48 @@ def test_only_the_columns_the_mapper_emits_are_judged():
     fired = {r.rule for r in evaluate(game, league="cfb")}
     assert fired, "no rule evaluated at all -- the frame or the mapper changed"
     assert {"flags.rush_and_pass", "flags.no_play_yardage_credited"} <= fired
-    # the ESPN-only families need columns the mapper does not produce
+    # the mapper emits no ep/wp columns (add_ep_wp adds them later), and box/timeouts
+    # need ESPN-only inputs
     assert not {r for r in fired if r.startswith(("ep.", "wp.", "box.", "timeouts."))}
+
+
+def test_ep_wp_rules_evaluate_on_the_ncaa_source():
+    """sdv-py #1659 scoped six EP/WP rules in for ``source="ncaa"``: they run on add_ep_wp output."""
+    from sportsdataverse.cfb.cfb_ncaa_ep_wp import add_ep_wp
+    from sportsdataverse.validation import validate_game
+
+    six = {
+        "ep.start_range",
+        "ep.end_range_non_scoring",
+        "ep.offense_td_end_not_realized",
+        "wp.wp_before_range",
+        "wp.wp_after_range",
+        "wp.home_wp_continuity",
+    }
+    game = add_ep_wp(_pbp()).partition_by("game_id", maintain_order=True)[0]
+    report = validate_game(game, "cfb", source="ncaa")
+    assert not six & set(report.not_applicable)
+    # an out-of-range ep_before is caught, so the rule really evaluates for this source
+    bad = game.with_columns(
+        pl.when(pl.int_range(pl.len()) == 5)
+        .then(99.0)
+        .otherwise(pl.col("ep_before"))
+        .alias("ep_before")
+    )
+    assert "ep.start_range" in {f.rule_id for f in validate_game(bad, "cfb", source="ncaa").errors}
+    # a touchdown that does not end at the touchdown value is a warning, never an error
+    # (the source credits some tries to the wrong team)
+    td = (pl.col("pass_td") == 1) | (pl.col("rush_td") == 1)
+    first_td = game.with_row_index("_i").filter(td).get_column("_i")[0]
+    unrealized = game.with_columns(
+        pl.when(pl.int_range(pl.len()) == first_td)
+        .then(3.0)
+        .otherwise(pl.col("ep_after"))
+        .alias("ep_after")
+    )
+    capped = validate_game(unrealized, "cfb", source="ncaa")
+    assert "ep.offense_td_end_not_realized" in {f.rule_id for f in capped.warnings}
+    assert "ep.offense_td_end_not_realized" not in {f.rule_id for f in capped.errors}
 
 
 def test_empty_season_keeps_the_documented_schema():

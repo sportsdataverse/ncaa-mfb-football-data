@@ -18,10 +18,14 @@ report-only:
   that names, with a reason each, what the source cannot support. At #558
   **42 rules evaluated and 55 were explicitly not applicable** -- 47 at #556, plus
   the eight V1b ``box.*`` rules -- with nothing unaccounted for; the sdv-py the
-  lock pins declares 53.
+  lock pins declares 47, since #1659 scoped six EP/WP rules in:
+  ``ep.start_range``, ``ep.end_range_non_scoring``, ``ep.offense_td_end_not_realized``,
+  ``wp.wp_before_range``, ``wp.wp_after_range`` and ``wp.home_wp_continuity``.
+  ``ep.offense_td_end_not_realized`` is capped at warn for ``source="ncaa"`` (the
+  source credits some tries to the wrong team), so it never adds to the error share.
   Not applicable: the seven timeout rules (stats.ncaa.org carries no
-  timeouts-remaining counters), the EP/WP/EPA rules (declared
-  before ``add_ep_wp`` filled those columns; sdv-py has yet to scope them in), the box- and summary-backed rules (no
+  timeouts-remaining counters), the EP/WP/EPA rules the NCAA frame
+  cannot support (EPA identity, try resolution, final-WP and WPA sums), the box- and summary-backed rules (no
   advBoxScore and no ESPN summary), and the ESPN-only fields (type ids,
   ``statYardage``, ``downDistanceText``). A not-applicable rule is counted in
   the report's ``n_not_applicable`` and listed in ``not_applicable``; it is
