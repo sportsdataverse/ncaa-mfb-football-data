@@ -79,7 +79,6 @@ def test_ep_wp_rules_evaluate_on_the_ncaa_source():
     game = add_ep_wp(_pbp()).partition_by("game_id", maintain_order=True)[0]
     report = validate_game(game, "cfb", source="ncaa")
     assert not six & set(report.not_applicable)
-    assert "ep.offense_td_end_not_realized" not in {f.rule_id for f in report.errors}
     # an out-of-range ep_before is caught, so the rule really evaluates for this source
     bad = game.with_columns(
         pl.when(pl.int_range(pl.len()) == 5)
@@ -88,6 +87,19 @@ def test_ep_wp_rules_evaluate_on_the_ncaa_source():
         .alias("ep_before")
     )
     assert "ep.start_range" in {f.rule_id for f in validate_game(bad, "cfb", source="ncaa").errors}
+    # a touchdown that does not end at the touchdown value is a warning, never an error
+    # (the source credits some tries to the wrong team)
+    td = (pl.col("pass_td") == 1) | (pl.col("rush_td") == 1)
+    first_td = game.with_row_index("_i").filter(td).get_column("_i")[0]
+    unrealized = game.with_columns(
+        pl.when(pl.int_range(pl.len()) == first_td)
+        .then(3.0)
+        .otherwise(pl.col("ep_after"))
+        .alias("ep_after")
+    )
+    capped = validate_game(unrealized, "cfb", source="ncaa")
+    assert "ep.offense_td_end_not_realized" in {f.rule_id for f in capped.warnings}
+    assert "ep.offense_td_end_not_realized" not in {f.rule_id for f in capped.errors}
 
 
 def test_empty_season_keeps_the_documented_schema():
