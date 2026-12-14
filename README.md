@@ -160,9 +160,12 @@ games error-free, `error_share` 0.0118, after sdv-py #560 closed
 `flags.no_play_counted_as_attempt` and `flags.no_play_yardage_credited`) is a ratchet
 target lowered only with a ledger entry. Since sdv-py #556 gave `source="ncaa"` its
 own column aliases and an explicit not-applicable scope, every rule either evaluates or
-is declared not applicable (53 at the locked sdv-py: timeouts, EP/WP/EPA, box and the
-ESPN-only fields). The EP/WP/EPA rules stay off until sdv-py scopes them in for
-`source="ncaa"`, now that `add_ep_wp` fills those columns. Nothing goes unaccounted for — a skipped rule is listed in the report's
+is declared not applicable (47 at the locked sdv-py: timeouts, the EP/WP/EPA rules the
+NCAA frame cannot support, box and the ESPN-only fields). Since sdv-py #1659, six EP/WP
+rules evaluate on the `add_ep_wp` columns (`ep.start_range`, `ep.end_range_non_scoring`,
+`ep.offense_td_end_not_realized`, `wp.wp_before_range`, `wp.wp_after_range`,
+`wp.home_wp_continuity`). `ep.offense_td_end_not_realized` is capped at warn for this
+source, which credits some tries to the wrong team, so it never counts toward the error share. Nothing goes unaccounted for — a skipped rule is listed in the report's
 `not_applicable`, never passed.
 
 **Season convention: STARTING year** — the football standard (cfbfastR / cfb /
