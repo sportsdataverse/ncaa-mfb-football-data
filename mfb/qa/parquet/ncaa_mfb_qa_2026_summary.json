@@ -3,16 +3,16 @@
   "source": "ncaa",
   "season": 2026,
   "processing_version": "0.2.0+a497d2f4",
-  "built_at": "2026-12-23 15:58:26 UTC",
-  "games": 1660,
-  "games_error_free": 1622,
-  "error_free_share": 0.9771,
-  "error_share": 0.0229,
+  "built_at": "2026-12-24 15:55:01 UTC",
+  "games": 1664,
+  "games_error_free": 1626,
+  "error_free_share": 0.9772,
+  "error_share": 0.0228,
   "max_error_share": 0.05,
   "threshold_exceeded": false,
   "blocking": true,
   "counts_by_rule": {
-    "clock.monotone_within_period": 415,
+    "clock.monotone_within_period": 416,
     "score.change_on_non_scoring_play": 78,
     "score.scoring_play_without_change": 43,
     "ytg.continuity": 43,
@@ -27,7 +27,23 @@
     "plays.kickoff_count_matches_scores": 1,
     "ytg.td_start_eq_yards_gained": 1
   },
-  "drift": [],
+  "drift": [
+    {
+      "check": "rate_anomaly",
+      "severity": "warn",
+      "domain": "cfb",
+      "dataset": "pbp_cfbfastr",
+      "message": "mean of 'replay_or_challenge' moved 21.9% (0.007067 -> 0.005516)",
+      "locator": {
+        "column": "replay_or_challenge"
+      },
+      "expected": 0.007067137809187279,
+      "actual": 0.005516154452324665,
+      "metric": 0.2195,
+      "needs_judgment": false,
+      "sample": null
+    }
+  ],
   "drift_compared": true,
   "drift_allowed": false
 }
