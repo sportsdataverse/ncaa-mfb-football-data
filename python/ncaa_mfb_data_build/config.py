@@ -82,12 +82,20 @@ REGISTRY: dict[str, DatasetSpec] = {
         "linescore", "datasets/{season}/linescore.parquet", "linescore + game info"
     ),
     # Built, not re-keyed: one row per game from sportsdataverse.validation.
-    # LAST in the order on purpose -- it reads the pbp_cfbfastr parquet the
-    # stage above wrote, and its drift gate reads that season's finished file.
+    # AFTER pbp_cfbfastr on purpose -- it reads the parquet that stage wrote,
+    # and its drift gate reads that season's finished file.
     "qa": DatasetSpec(
         "qa",
         "",
         "report-only validation verdict per game + season summary sidecar",
+    ),
+    # Published only for a season whose every game was parsed with it; see
+    # builders.build_player_defense.
+    "player_defense": DatasetSpec(
+        "player_defense",
+        "",
+        "tackles for loss, sacks, hurries, breakups, fumbles forced and recovered "
+        "per player, counted from the play text",
     ),
 }
 
@@ -124,4 +132,5 @@ PKG_FUNCTION: dict[str, str] = {
     TAG_PREFIX + "officials": "python/ncaa_mfb_09_officials_creation.py",
     TAG_PREFIX + "linescore": "python/ncaa_mfb_10_linescore_creation.py",
     TAG_PREFIX + "qa": "python/ncaa_mfb_11_qa_creation.py",
+    TAG_PREFIX + "player_defense": "python/ncaa_mfb_12_player_defense_creation.py",
 }

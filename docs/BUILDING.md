@@ -14,7 +14,7 @@ fetches one season's files into `.ncaa_mfb_raw_cache/`, which git ignores. It ne
 | `mfb/teams/parquet/{ay}_div11.parquet` and `_div12.parquet` | `teams` |
 | `mfb/schedules/parquet/{ay}.parquet` | `schedule` |
 | `mfb/rosters/parquet/{ay}.parquet` | `rosters` |
-| `mfb/json/{contest_id}.json.gz` | `pbp`, `pbp_cfbfastr`, `team_stats`, `player_stats`, `drives`, `officials`, `linescore` |
+| `mfb/json/{contest_id}.json.gz` | `pbp`, `pbp_cfbfastr`, `team_stats`, `player_stats`, `drives`, `officials`, `linescore`, `player_defense` (only when every game of the season carries it) |
 | None. It reads the finished `pbp_cfbfastr` | `qa` |
 
 ## Formats
@@ -26,6 +26,19 @@ fetches one season's files into `.ncaa_mfb_raw_cache/`, which git ignores. It ne
   path. Without it the Parquet and CSV files still go up, with a warning.
 - `mfb/qa/qa_pbp_vs_linescore_{season}.parquet` compares each game's last score in the plays with the line score. It
   is committed but not released.
+
+## Player defense
+
+`player_defense` has one row per team, player and game with at least one tackle for loss, sack, hurry, pass breakup, forced
+fumble or fumble recovery. The raw repository's stage 03 counts them from the play text into each parsed game, so games
+parsed before that have no such table.
+
+A season with any such game isn't built or published, because its totals would look whole and be short. `--dataset all`
+logs how many games lack the counts and publishes the other tables as usual; `--dataset player_defense` fails. To fill a
+season in, run `scripts/run_03_parse.sh --academic-year {season + 1} --force` in the raw repository.
+
+A local build that reads the raw repository over https keeps the games it fetched, so clear its cache first
+(`.ncaa_mfb_raw_cache/`, or the folder `NCAA_MFB_CACHE` names). GitHub Actions starts without one.
 
 ## Credentials
 

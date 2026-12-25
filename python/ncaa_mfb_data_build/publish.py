@@ -61,13 +61,39 @@ _GH_RETRY_BACKOFF_S = 5.0
 _PERMANENT = re.compile(r"HTTP 4\d\d")
 _TRANSIENT = re.compile(
     r"HTTP 5\d\d|connection (reset|refused)|timed? ?out|unexpected EOF|TLS handshake"
-    r"|no such host|temporary failure",
+    r"|no such host|temporary failure|the release exists",
     re.IGNORECASE,
 )
 
 
 def _is_transient(stderr: str) -> bool:
     return not _PERMANENT.search(stderr) and bool(_TRANSIENT.search(stderr))
+
+
+def _why_not_found(args: list[str]) -> str:
+    """The real reason behind a ``gh release`` command's "release not found".
+
+    gh looks a tag up twice at once, REST for a published release and GraphQL for a draft, and says
+    "release not found" when either one does. A spent hourly request limit (GraphQL has its own) or a
+    5xx is hidden that way for a release that exists, so ask REST alone: only its 404 means missing.
+    """
+    flag = "--repo" if "--repo" in args else "-R"
+    repo = args[args.index(flag) + 1]
+    try:
+        p = subprocess.run(
+            ["gh", "api", f"repos/{repo}/releases/tags/{args[2]}", "--silent"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except subprocess.TimeoutExpired:
+        return "release lookup timed out"
+    if p.returncode == 0:
+        return "gh missed the tag, but the release exists"
+    why = (p.stderr or "").strip()
+    if "HTTP 404" in why:
+        return "release not found"
+    return why or "gh failed without a reason"
 
 
 def _gh(args: list[str], *, timeout: int = _GH_TIMEOUT) -> None:
@@ -77,7 +103,10 @@ def _gh(args: list[str], *, timeout: int = _GH_TIMEOUT) -> None:
         if proc.returncode == 0:
             return
         err = proc.stderr or ""
+        if args[0] == "release" and "release not found" in err.lower():
+            err = _why_not_found(args)
         if attempt == _GH_RETRY_ATTEMPTS or not _is_transient(err):
+            log.error("gh %s: %s", " ".join(args[:3]), err.strip())  # the traceback leaves it out
             raise subprocess.CalledProcessError(proc.returncode, ["gh", *args], proc.stdout, err)
         log.warning(
             "gh %s: transient failure (attempt %d/%d), retrying: %s",

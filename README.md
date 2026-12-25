@@ -25,7 +25,7 @@ It is an unofficial dataset. A few games have no play-by-play on the site, so a 
 
 ```mermaid
 flowchart LR
-  R[ncaa-mfb-football-raw<br/>one JSON file per game] --> B[ncaa_mfb_data_build<br/>stages 01 to 10]
+  R[ncaa-mfb-football-raw<br/>one JSON file per game] --> B[ncaa_mfb_data_build<br/>stages 01 to 10 and 12]
   X[teams, schedules, rosters<br/>and ESPN ids] --> B
   B --> P[mfb/*/parquet<br/>one file per season]
   P --> Q[11 qa<br/>checks every game with plays]
@@ -35,7 +35,7 @@ flowchart LR
 
 ## **What it produces**
 
-Every release covers 2013 to 2026, with one file per season.
+Every release so far covers 2013 to 2026, with one file per season.
 
 | Stage | Release | What a row is | Notes |
 |---|---|---|---|
@@ -50,6 +50,7 @@ Every release covers 2013 to 2026, with one file per season.
 | 09 | [`ncaa_mfb_officials`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_officials) | One official in one game | Full crews through 2020; the site lists fewer after that, about one a game in 2025 |
 | 10 | [`ncaa_mfb_linescore`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_linescore) | One team in one period |  |
 | 11 | [`ncaa_mfb_qa`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_qa) | One game | Whether the game's plays pass the checks |
+| 12 | `ncaa_mfb_player_defense`, not released yet | One player in one game | Tackles for loss, sacks, hurries, pass breakups, fumbles forced and recovered, counted from the play text. A season is built once all its games carry the counts ([how](docs/BUILDING.md#player-defense)) |
 
 - **A season is the year it starts in**: `2025` is fall 2025, bowls and playoff included. The raw repository uses the
   ending school year, so the same season is `2026` there.
@@ -91,7 +92,7 @@ With [`cfbfastR`](https://cfbfastR.sportsdataverse.org) 3.0.0 or newer:
 plays <- cfbfastR::load_ncaa_mfb_pbp_cfbfastr(seasons = 2025)
 ```
 
-Every release except `ncaa_mfb_qa` has a loader in both packages, named `load_` and then the release name.
+Every release listed above except `ncaa_mfb_qa` has a loader in both packages, named `load_` and then the release name.
 
 ### **Build a season**
 
@@ -100,7 +101,7 @@ Clone [`ncaa-mfb-football-raw`](https://github.com/sportsdataverse/ncaa-mfb-foot
 
 ```sh
 uv sync --frozen
-SEASON=2025 bash scripts/run_build.sh                         # all eleven tables, written to mfb/, no upload
+SEASON=2025 bash scripts/run_build.sh                         # every table, written to mfb/, no upload
 SEASON=2025 DATASET=pbp_cfbfastr bash scripts/run_build.sh    # one table
 ```
 
@@ -141,7 +142,8 @@ ncaa-mfb-football-data/
 │   ├── ncaa_mfb_08_drives_creation.py
 │   ├── ncaa_mfb_09_officials_creation.py
 │   ├── ncaa_mfb_10_linescore_creation.py
-│   └── ncaa_mfb_11_qa_creation.py
+│   ├── ncaa_mfb_11_qa_creation.py
+│   └── ncaa_mfb_12_player_defense_creation.py
 ├── scripts/   # bash drivers (the daily/weekly entry points)
 │   ├── _venv.sh
 │   ├── daily_ncaa_mfb_data_processor.sh
@@ -230,6 +232,7 @@ Each stage builds one table and takes `--season`. The numbers are the order `--d
 - `python/ncaa_mfb_09_officials_creation.py`
 - `python/ncaa_mfb_10_linescore_creation.py`
 - `python/ncaa_mfb_11_qa_creation.py`
+- `python/ncaa_mfb_12_player_defense_creation.py`
 
 ## **Maintainer setup**
 
