@@ -165,6 +165,44 @@ def build_player_stats(season: int, raw: Path) -> pl.DataFrame:
     return pl.concat(frames, how="diagonal_relaxed")
 
 
+class SeasonNotReparsed(RuntimeError):
+    """A season has games the raw repo parsed before a table was added to its payloads."""
+
+
+def build_player_defense(season: int, raw: Path) -> pl.DataFrame:
+    """Defensive stats per player, counted from the play text (raw stage 03).
+
+    The payload carries the counted table. Files parsed before it was added have no
+    ``player_defense`` key at all (a game that credits nobody has an empty list), and a
+    season with such games would publish totals that look whole and are short.
+
+    Raises:
+        SeasonNotReparsed: a game with plays lacks the table. Re-parse the season with
+            the raw repo's ``run_03_parse.sh --academic-year {season + 1} --force``.
+    """
+    from sportsdataverse.cfb.cfb_ncaa_defense import PLAYER_DEFENSE_SCHEMA
+
+    frames, games, lacking = [], 0, 0
+    for payload in iter_payloads(raw, season):
+        if not payload.get("pbp"):
+            continue
+        games += 1
+        if "player_defense" not in payload:
+            lacking += 1
+            continue
+        df = _frame(payload["player_defense"], PLAYER_DEFENSE_SCHEMA)
+        if df.height:
+            frames.append(_stamp(df, payload))
+    if lacking:
+        raise SeasonNotReparsed(
+            f"player_defense {season}: {lacking} of {games} games were parsed before the table "
+            f"existed; run raw stage 03 with --academic-year {season + 1} --force"
+        )
+    if not frames:
+        return pl.DataFrame(schema={**PLAYER_DEFENSE_SCHEMA, "espn_game_id": pl.Utf8})
+    return pl.concat(frames, how="diagonal_relaxed")
+
+
 def _final_matches(df: pl.DataFrame, linescore: pl.DataFrame) -> bool:
     """The page's last score equals the official linescore final for both teams, by name."""
     from sportsdataverse.cfb.cfb_ncaa_cfbfastr import _norm_team

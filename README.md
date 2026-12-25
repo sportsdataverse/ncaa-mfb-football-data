@@ -33,6 +33,7 @@ under `mfb/qa/` and never released.
     B[ncaa-mfb-football-data]-->C8[ncaa_mfb_drives];
     B[ncaa-mfb-football-data]-->C9[ncaa_mfb_officials];
     B[ncaa-mfb-football-data]-->C10[ncaa_mfb_linescore];
+    B[ncaa-mfb-football-data]-->C12[ncaa_mfb_player_defense];
 ```
 
 ```mermaid
@@ -60,6 +61,7 @@ flowchart TB;
         B8[python/ncaa_mfb_08_drives_creation.py]-->B9[python/ncaa_mfb_09_officials_creation.py];
         B9[python/ncaa_mfb_09_officials_creation.py]-->B10[python/ncaa_mfb_10_linescore_creation.py];
         B10[python/ncaa_mfb_10_linescore_creation.py]-->B11[python/ncaa_mfb_11_qa_creation.py];
+        B11[python/ncaa_mfb_11_qa_creation.py]-->B12[python/ncaa_mfb_12_player_defense_creation.py];
     end;
 
     subgraph C[sportsdataverse-data Releases];
@@ -74,6 +76,7 @@ flowchart TB;
         C8[ncaa_mfb_drives];
         C9[ncaa_mfb_officials];
         C10[ncaa_mfb_linescore];
+        C12[ncaa_mfb_player_defense];
     end;
 
     A-->B;
@@ -109,12 +112,23 @@ gitignored `.ncaa_mfb_raw_cache/`. The raw repo is never cloned.
 | `mfb/teams/parquet/{ay}_div{11,12}.parquet` | `teams` (concat; `division` 11=FBS, 12=FCS) |
 | `mfb/schedules/parquet/{ay}.parquet` | `schedule` (one row per team-game, `contest_id`) |
 | `mfb/rosters/parquet/{ay}.parquet` | `rosters` (stats.ncaa.org `player_id`) |
-| `mfb/json/{contest_id}.json.gz` (per game) | `pbp`, `pbp_cfbfastr` (via sdv-py `to_cfbfastr`, then `add_ep_wp` for EP / WP), `team_stats`, `player_stats` (`category` from the payload key), `drives`, `officials`, `linescore` |
+| `mfb/json/{contest_id}.json.gz` (per game) | `pbp`, `pbp_cfbfastr` (via sdv-py `to_cfbfastr`, then `add_ep_wp` for EP / WP), `team_stats`, `player_stats` (`category` from the payload key), `drives`, `officials`, `linescore`, `player_defense` (only when every game of the season carries it; see below) |
 | *(none — reads the built `pbp_cfbfastr` parquet)* | `qa` (validation verdict per game, a pre-publish gate from 2021; see below) |
 
 `contest_id` / `team_id` / `player_id` are NCAA **string** ids and stay `Utf8`.
 `mfb/qa/qa_pbp_vs_linescore_{season}.parquet` (final-score QA, built here with
 `--dataset all`) is committed but not released.
+
+### `player_defense` — counted from the play text
+
+One row per team, player and game with at least one tackle for loss, sack,
+hurry, pass breakup, forced fumble or fumble recovery. The raw repo's stage 03
+counts them (sdv-py `cfb_ncaa_player_defense`) into each parsed game, so games
+parsed before that have no such table. A season with any such game is not built
+or published, because its totals would look whole and be short: `--dataset all`
+logs how many games lack it and publishes the other datasets as usual, and
+`--dataset player_defense` fails. To fill a season in, run the raw repo's
+`scripts/run_03_parse.sh --academic-year {season + 1} --force`.
 
 ### `qa` — data-integrity gate
 
@@ -344,6 +358,7 @@ Every numbered pipeline stage in `python/` (auto-listed; run subsets with the `s
 - `python/ncaa_mfb_09_officials_creation.py`
 - `python/ncaa_mfb_10_linescore_creation.py`
 - `python/ncaa_mfb_11_qa_creation.py`
+- `python/ncaa_mfb_12_player_defense_creation.py`
 
 ## License
 

@@ -34,6 +34,7 @@ GAME_GRAIN = {
     "player_stats",
     "officials",
     "qa",
+    "player_defense",
 }
 
 
@@ -62,6 +63,8 @@ def build_dataset(
             df = builders.build_validation_qa(season, base)
         elif spec.name == "player_stats":
             df = builders.build_player_stats(season, raw)
+        elif spec.name == "player_defense":
+            df = builders.build_player_defense(season, raw)
         elif spec.name == "pbp_cfbfastr":
             df = builders.build_pbp_cfbfastr(season, raw)
         else:
@@ -132,6 +135,7 @@ def _qa_sidecar(qa_df: pl.DataFrame, season: int, base: Path) -> Path:
 
 def _build(args: argparse.Namespace) -> int:
     from ncaa_mfb_data_build import ingest
+    from ncaa_mfb_data_build.builders import SeasonNotReparsed
 
     raw = args.raw_root or raw_root()
     raw = ingest.mirror_season(raw, args.season) if ingest.is_url(raw) else Path(raw)
@@ -139,8 +143,18 @@ def _build(args: argparse.Namespace) -> int:
     names = list(REGISTRY) if args.dataset == "all" else [args.dataset]
     # Build EVERY dataset before uploading any: a builder failing partway must not
     # leave the season half-published (new pbp beside last week's drives).
-    for name in names:
-        build_dataset(REGISTRY[name], args.season, base, raw, release=args.publish or args.dry_run)
+    # The one exception is a table the season's payloads don't carry yet: it is left
+    # out, and the others, which don't depend on it, still publish.
+    for name in list(names):
+        try:
+            build_dataset(
+                REGISTRY[name], args.season, base, raw, release=args.publish or args.dry_run
+            )
+        except SeasonNotReparsed as exc:
+            if args.dataset != "all":
+                raise
+            log.warning("%s -- not built or published", exc)
+            names.remove(name)
     if args.publish or args.dry_run:
         from ncaa_mfb_data_build import publish
 
