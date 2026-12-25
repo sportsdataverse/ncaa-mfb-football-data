@@ -106,6 +106,7 @@ def _gh(args: list[str], *, timeout: int = _GH_TIMEOUT) -> None:
         if args[0] == "release" and "release not found" in err.lower():
             err = _why_not_found(args)
         if attempt == _GH_RETRY_ATTEMPTS or not _is_transient(err):
+            log.error("gh %s: %s", " ".join(args[:3]), err.strip())  # the traceback leaves it out
             raise subprocess.CalledProcessError(proc.returncode, ["gh", *args], proc.stdout, err)
         log.warning(
             "gh %s: transient failure (attempt %d/%d), retrying: %s",
