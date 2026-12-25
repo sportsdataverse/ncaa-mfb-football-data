@@ -1,0 +1,61 @@
+# Building and publishing
+
+What a build reads, what it needs to upload, and the checks a season must pass. The [README](../README.md) has the
+commands.
+
+## Inputs
+
+`NCAA_MFB_RAW_ROOT` says where the raw files are: a checkout of `ncaa-mfb-football-raw` (`../ncaa-mfb-football-raw`
+for the `run_*` scripts) or its `raw.githubusercontent.com` address, which the daily job uses. Over https, a build
+fetches one season's files into `.ncaa_mfb_raw_cache/`, which git ignores. It never clones the raw repository.
+
+| Raw path (`{ay}` is the ending school year) | Tables built from it |
+|---|---|
+| `mfb/teams/parquet/{ay}_div11.parquet` and `_div12.parquet` | `teams` |
+| `mfb/schedules/parquet/{ay}.parquet` | `schedule` |
+| `mfb/rosters/parquet/{ay}.parquet` | `rosters` |
+| `mfb/json/{contest_id}.json.gz` | `pbp`, `pbp_cfbfastr`, `team_stats`, `player_stats`, `drives`, `officials`, `linescore` |
+| None. It reads the finished `pbp_cfbfastr` | `qa` |
+
+## Formats
+
+- Parquet files are written to `mfb/{table}/parquet/ncaa_mfb_{table}_{season}.parquet` and committed.
+  `mfb/{table}/manifest.csv` lists the seasons.
+- A publish also makes a gzipped CSV and an RDS file in `mfb/_release_build/`, which git ignores.
+- The RDS file needs R with the `arrow` package. It looks for `Rscript` in `SDV_RSCRIPT`, then `RSCRIPT`, then on the
+  path. Without it the Parquet and CSV files still go up, with a warning.
+- `mfb/qa/qa_pbp_vs_linescore_{season}.parquet` compares each game's last score in the plays with the line score. It
+  is committed but not released.
+
+## Credentials
+
+Uploads go through the GitHub CLI and need a token that can write to `sportsdataverse-data`. `scripts/run_publish.sh`
+takes it from `GH_TOKEN`, `GITHUB_PAT` or `SDV_GH_TOKEN`, or from `~/.Renviron`. A build without publishing needs none.
+
+## The checks before a publish
+
+Every game's `pbp_cfbfastr` rows go through `validate_game()` from `sportsdataverse-py`. The results are the
+`ncaa_mfb_qa` table, one row per game with the rules it failed, and a `_summary.json` beside it.
+
+From 2021 on, `--dataset all` stops before uploading anything when:
+
+- more than 5% of the season's games have an error, or
+- a column has many more empty values than in the published release, or now holds one value throughout, or
+- the columns no longer match the schema.
+
+| Exit code | Meaning |
+|---|---|
+| 3 | Published, but a game from 2025 or later fails the final score check |
+| 4 | Held by the checks. Nothing was uploaded, and the daily job commits only the summary |
+
+- Seasons before 2021, and seasons with fewer than 100 games so far, are only reported on.
+- If the last release can't be read, the comparison with it is skipped.
+- For a change to the columns that is meant, set `NCAA_MFB_QA_ALLOW_DRIFT=1`, or `allow_drift` in the workflow.
+- Publishing a single table, or running `scripts/run_historical_publish.sh`, goes around these checks.
+
+## Rebuilding the history
+
+`scripts/run_historical_publish.sh` works from the newest season (`START`, default 2025) back to the oldest (`END`,
+default 2013). It skips every table and season whose Parquet file is already here and in its manifest, so on an
+up-to-date checkout it does nothing unless you set `FORCE=1`. `DATASETS="pbp drives"` limits the tables and
+`DRY_RUN=1` uploads nothing.
