@@ -573,3 +573,31 @@ def test_create_that_landed_despite_failing_is_not_fatal(tmp_path: Path):
         make_rds=False,
     )
     assert len(_data_uploads(calls)) == 3
+
+
+def test_an_upload_told_release_not_found_reports_the_real_reason(monkeypatch):
+    """gh says it of a release that exists when REST failed: a 5xx is retried, a limit is named."""
+    import subprocess
+
+    import pytest
+
+    from ncaa_mfb_data_build import publish as pub
+
+    upload = ["release", "upload", "t", "f.parquet", "--repo", "o/r", "--clobber"]
+    answers = []
+
+    def run(cmd, **kwargs):
+        code, err = answers.pop(0)
+        return subprocess.CompletedProcess(cmd, code, "", err)
+
+    monkeypatch.setattr(pub.subprocess, "run", run)
+    monkeypatch.setattr(pub.time, "sleep", lambda s: None)
+    for why in ((1, "gh: HTTP 502"), (0, "")):
+        answers[:] = [(1, "release not found"), why, (0, "")]
+        pub._gh(upload)
+        assert answers == []
+    for err, said in [("gh: API rate limit exceeded (HTTP 403)", "rate limit"), ("gh: Not Found (HTTP 404)", "release not found")]:
+        answers[:] = [(1, "release not found"), (1, err)]
+        with pytest.raises(subprocess.CalledProcessError) as e:
+            pub._gh(upload)
+        assert said in e.value.stderr and answers == []
