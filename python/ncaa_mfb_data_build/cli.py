@@ -69,7 +69,9 @@ def build_dataset(
             df = builders.build_pbp_cfbfastr(season, raw)
         else:
             df = builders.build_game_dataset(spec.name, season, raw)
-        if not df.height:
+        # player_defense may be empty: games with plays that credit nobody. Its builder
+        # raises when the season has no such game.
+        if not df.height and spec.name != "player_defense":
             raise FileNotFoundError(
                 f"{spec.name} {season}: no parsed payloads under {raw / 'mfb' / 'json'}"
             )

@@ -128,7 +128,10 @@ parsed before that have no such table. A season with any such game is not built
 or published, because its totals would look whole and be short: `--dataset all`
 logs how many games lack it and publishes the other datasets as usual, and
 `--dataset player_defense` fails. To fill a season in, run the raw repo's
-`scripts/run_03_parse.sh --academic-year {season + 1} --force`.
+`scripts/run_03_parse.sh --academic-year {season + 1} --force`. A local build that
+reads the raw repo over https keeps the games it fetched, so clear its cache first
+(`.ncaa_mfb_raw_cache/`, or the folder `$NCAA_MFB_CACHE` names); GitHub Actions
+starts without one.
 
 ### `qa` — data-integrity gate
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 import gzip
 import json
 import logging
+import shutil
 from pathlib import Path
 
 import polars as pl
@@ -105,6 +106,28 @@ def test_a_season_with_older_games_is_refused(tmp_path: Path) -> None:
     assert not _out(tmp_path, "player_defense").exists()
 
 
+@pytest.mark.parametrize("damage", ["unreadable", "missing"])
+def test_a_season_with_a_lost_game_is_refused(damage: str, tmp_path: Path) -> None:
+    raw = _raw_tree(tmp_path / "raw", [_payload(), {**_payload(), "contest_id": "228229"}])
+    lost = raw / "mfb/json/228229.json.gz"
+    if damage == "missing":
+        lost.unlink()
+    else:
+        lost.write_bytes(lost.read_bytes()[:1000])
+    with pytest.raises(RuntimeError, match=r"1 of 2 games .* 1 missing or unreadable"):
+        _build(raw, tmp_path, "player_defense")
+    assert not _out(tmp_path, "player_defense").exists()
+
+
+def test_a_scheduled_game_a_mirror_never_had_does_not_count(tmp_path: Path) -> None:
+    raw = _raw_tree(tmp_path / "raw", [_payload(), {**_payload(), "contest_id": "228229"}])
+    shutil.rmtree(raw / "mfb/raw")  # a mirror has no bundles: ids come from the schedule
+    (raw / "mfb/json/228229.json.gz").unlink()
+    assert _build(raw, tmp_path, "player_defense") == 0
+    df = pl.read_parquet(_out(tmp_path, "player_defense"))
+    assert df.get_column("contest_id").unique().to_list() == [CONTEST]
+
+
 @pytest.mark.parametrize("complete", [True, False])
 def test_the_daily_build_publishes_it_only_when_complete(
     complete: bool, tmp_path: Path, uploads: "list[str]", caplog: pytest.LogCaptureFixture
@@ -126,3 +149,17 @@ def test_a_game_that_credits_nobody_counts_as_parsed(tmp_path: Path) -> None:
     assert _build(raw, tmp_path, "player_defense") == 0
     df = pl.read_parquet(_out(tmp_path, "player_defense"))
     assert df.get_column("contest_id").unique().to_list() == [CONTEST]
+
+
+def test_a_season_that_credits_nobody_still_publishes(tmp_path: Path, uploads: "list[str]") -> None:
+    raw = _raw_tree(tmp_path / "raw", [{**_payload(), "player_defense": []}])
+    _build(raw, tmp_path, "all", "--publish")
+    assert {"pbp", "player_defense"} <= set(uploads)
+    df = pl.read_parquet(_out(tmp_path, "player_defense"))
+    assert df.height == 0 and {"contest_id", "player", "sacks", "season"} <= set(df.columns)
+
+
+def test_a_season_without_plays_has_no_table(tmp_path: Path) -> None:
+    raw = _raw_tree(tmp_path / "raw", [{**_payload(), "pbp": [], "player_defense": []}])
+    with pytest.raises(FileNotFoundError, match="no parsed game with plays"):
+        _build(raw, tmp_path, "player_defense")
