@@ -3,16 +3,16 @@
   "source": "ncaa",
   "season": 2026,
   "processing_version": "0.2.0+a497d2f4",
-  "built_at": "2026-12-24 15:55:01 UTC",
-  "games": 1664,
-  "games_error_free": 1626,
+  "built_at": "2026-12-25 15:54:10 UTC",
+  "games": 1666,
+  "games_error_free": 1628,
   "error_free_share": 0.9772,
   "error_share": 0.0228,
   "max_error_share": 0.05,
   "threshold_exceeded": false,
   "blocking": true,
   "counts_by_rule": {
-    "clock.monotone_within_period": 416,
+    "clock.monotone_within_period": 417,
     "score.change_on_non_scoring_play": 78,
     "score.scoring_play_without_change": 43,
     "ytg.continuity": 43,
@@ -33,13 +33,13 @@
       "severity": "warn",
       "domain": "cfb",
       "dataset": "pbp_cfbfastr",
-      "message": "mean of 'replay_or_challenge' moved 21.9% (0.007067 -> 0.005516)",
+      "message": "mean of 'replay_or_challenge' moved 10.5% (0.005516 -> 0.006098)",
       "locator": {
         "column": "replay_or_challenge"
       },
-      "expected": 0.007067137809187279,
-      "actual": 0.005516154452324665,
-      "metric": 0.2195,
+      "expected": 0.005516154452324665,
+      "actual": 0.006097560975609756,
+      "metric": 0.1054,
       "needs_judgment": false,
       "sample": null
     }
