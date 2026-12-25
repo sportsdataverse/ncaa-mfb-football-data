@@ -41,17 +41,19 @@ From 2021 on, `--dataset all` stops before uploading anything when:
 
 - more than 5% of the season's games have an error, or
 - a column has many more empty values than in the published release, or now holds one value throughout, or
-- the columns no longer match the schema.
+- a column has gone, or changed its type. A new column is only reported.
 
 | Exit code | Meaning |
 |---|---|
-| 3 | Published, but a game from 2025 or later fails the final score check |
+| 3 | A game from 2025 or later fails the final score check. The season is still published when publishing was on |
 | 4 | Held by the checks. Nothing was uploaded, and the daily job commits only the summary |
 
-- Seasons before 2021, and seasons with fewer than 100 games so far, are only reported on.
+- Seasons before 2021 are only reported on.
+- With fewer than 100 games so far, the 5% rule only reports. The two column checks still hold a season.
 - If the last release can't be read, the comparison with it is skipped.
 - For a change to the columns that is meant, set `NCAA_MFB_QA_ALLOW_DRIFT=1`, or `allow_drift` in the workflow.
-- Publishing a single table, or running `scripts/run_historical_publish.sh`, goes around these checks.
+- Publishing a single table goes around these checks, except `--dataset qa`, which runs them and can stop with 4.
+- `scripts/run_historical_publish.sh` goes around them too.
 
 ## Rebuilding the history
 

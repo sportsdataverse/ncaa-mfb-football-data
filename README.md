@@ -28,7 +28,7 @@ flowchart LR
   R[ncaa-mfb-football-raw<br/>one JSON file per game] --> B[ncaa_mfb_data_build<br/>stages 01 to 10]
   X[teams, schedules, rosters<br/>and ESPN ids] --> B
   B --> P[mfb/*/parquet<br/>one file per season]
-  P --> Q[11 qa<br/>checks every game]
+  P --> Q[11 qa<br/>checks every game with plays]
   Q -->|passes| U[sportsdataverse-data releases<br/>Parquet, CSV and RDS]
   U --> C[sportsdataverse-py, cfbfastR]
 ```
@@ -44,7 +44,7 @@ Every release covers 2013 to 2026, with one file per season.
 | 03 | [`ncaa_mfb_rosters`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_rosters) | One player on one team | Position, class, height, weight, hometown, games |
 | 04 | [`ncaa_mfb_pbp`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_pbp) | One play | The site's play text, parsed |
 | 05 | [`ncaa_mfb_pbp_cfbfastr`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_pbp_cfbfastr) | One play | The same plays in `cfbfastR`'s columns, with EPA and win probability |
-| 06 | [`ncaa_mfb_team_stats`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_team_stats) | One team stat in one period |  |
+| 06 | [`ncaa_mfb_team_stats`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_team_stats) | One stat in one period, with a value for each team |  |
 | 07 | [`ncaa_mfb_player_stats`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_player_stats) | One player in one stat category | The numbers start in 2020. Earlier seasons have only names, numbers and positions |
 | 08 | [`ncaa_mfb_drives`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_drives) | One drive |  |
 | 09 | [`ncaa_mfb_officials`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_officials) | One official in one game | Full crews through 2020; the site lists fewer after that, about one a game in 2025 |
@@ -65,8 +65,8 @@ The stats.ncaa.org ids are not ESPN ids.
 | Column | Joins to |
 |---|---|
 | `contest_id` | The game, in every table except `teams` and `rosters`. Text. `pbp_cfbfastr` and `qa` carry the same number as an integer named `game_id` |
-| `team_id` | The team in `teams`, `schedule`, `rosters` and `player_stats`. Text, and new every season |
-| `player_id` | The player in `rosters`. Text, and new every season. `player_stats` has no player id: match on `team_id`, `number` and `name` |
+| `team_id` | The team in `teams`, `schedule` and `rosters`. Text, and new every season. **In `player_stats` it is a different id**, made for that one game, and it matches no other table |
+| `player_id` | The player in `rosters`. Text, and new every season. `player_stats` has no player id: join `schedule` on `contest_id` to get the game's teams, then `rosters` on its `team_id` with `name` equal to `player_name`. For 2025 that finds 95% of the players |
 | `espn_game_id` | `game_id` in the ESPN tables. Text, so cast it first. Empty where no ESPN game matched |
 
 ## **Usage**
@@ -109,7 +109,7 @@ SEASON=2025 DATASET=pbp_cfbfastr bash scripts/run_build.sh    # one table
 | Build and publish one season | `SEASON=2025 bash scripts/run_publish.sh` | **Yes**, it replaces that season's files |
 | Do what the daily job does | `bash scripts/daily_ncaa_mfb_data_processor.sh -s 2026` | **Yes**, and it commits and pushes `mfb/`. `--dry-run` or `--no-publish` does neither |
 | Compare the seasons here with the releases | `uv run python -m ncaa_mfb_data_build check` | No, but it needs `gh` signed in |
-| Rebuild every season | `FORCE=1 DRY_RUN=1 bash scripts/run_historical_publish.sh` | **Yes** without `DRY_RUN=1`, and the checks can't stop it |
+| Rebuild every season | `START=2026 FORCE=1 DRY_RUN=1 bash scripts/run_historical_publish.sh` | **Yes** without `DRY_RUN=1`, and the checks can't stop it |
 
 [docs/BUILDING.md](docs/BUILDING.md) has the inputs, the credentials, the file formats and the checks a season must pass.
 
