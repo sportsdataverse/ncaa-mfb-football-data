@@ -91,18 +91,30 @@ def season_weeks(raw: Path, season: int) -> "dict[str, int]":
     return {cid: espn_week(d, season) for cid, d in games.iter_rows()}
 
 
-def iter_payloads(raw: Path, season: int) -> "Iterator[dict[str, Any]]":
-    """Parsed payloads for a season; a missing/corrupt one logs and skips."""
+def iter_payloads(
+    raw: Path, season: int, *, lost: "list[str] | None" = None
+) -> "Iterator[dict[str, Any]]":
+    """Parsed payloads for a season; a missing/corrupt one logs and skips.
+
+    ``lost`` collects the captured games among those: an unreadable payload, or a missing
+    one beside a raw bundle. In a mirror, which has no bundles, a missing payload is a
+    scheduled game that was never captured, so it is not collected.
+    """
+    captured = (raw / "mfb" / "raw" / str(season + 1)).is_dir()
     for cid in season_contest_ids(raw, season):
         p = parsed_path(raw, cid)
         if not p.is_file():
             log.warning("no parsed payload for contest %s (run raw stage 03)", cid)
+            if captured and lost is not None:
+                lost.append(cid)
             continue
         try:
             with gzip.open(p, "rt", encoding="utf-8") as fh:
                 yield json.load(fh)
         except Exception as exc:  # noqa: BLE001 -- one bad payload must not sink the season
             log.warning("unreadable payload %s: %s", p.name, exc)
+            if lost is not None:
+                lost.append(cid)
 
 
 def _frame(rows: "list[dict]", schema: "dict[str, pl.DataType]") -> pl.DataFrame:
@@ -162,6 +174,52 @@ def build_player_stats(season: int, raw: Path) -> pl.DataFrame:
         return pl.DataFrame(
             schema={"contest_id": pl.Utf8, "category": pl.Utf8, "espn_game_id": pl.Utf8}
         )
+    return pl.concat(frames, how="diagonal_relaxed")
+
+
+class SeasonNotReparsed(RuntimeError):
+    """A season has games the raw repo parsed before a table was added to its payloads."""
+
+
+def build_player_defense(season: int, raw: Path) -> pl.DataFrame:
+    """Defensive stats per player, counted from the play text (raw stage 03).
+
+    The payload carries the counted table. Files parsed before it was added have no
+    ``player_defense`` key at all (a game that credits nobody has an empty list), and a
+    season with such games would publish totals that look whole and are short.
+
+    Raises:
+        SeasonNotReparsed: a game with plays lacks the table, or a captured game's payload
+            is missing or unreadable. Re-parse the season with the raw repo's
+            ``run_03_parse.sh --academic-year {season + 1} --force``.
+        FileNotFoundError: no game of the season has plays.
+    """
+    from sportsdataverse.cfb.cfb_ncaa_defense import PLAYER_DEFENSE_SCHEMA
+
+    frames, games, lacking = [], 0, 0
+    lost: "list[str]" = []
+    for payload in iter_payloads(raw, season, lost=lost):
+        if not payload.get("pbp"):
+            continue
+        games += 1
+        if "player_defense" not in payload:
+            lacking += 1
+            continue
+        df = _frame(payload["player_defense"], PLAYER_DEFENSE_SCHEMA)
+        if df.height:
+            frames.append(_stamp(df, payload))
+    if lacking or lost:
+        raise SeasonNotReparsed(
+            f"player_defense {season}: {lacking + len(lost)} of {games + len(lost)} games have no "
+            f"such table ({lacking} parsed before it existed, {len(lost)} missing or unreadable); "
+            f"run raw stage 03 with --academic-year {season + 1} --force"
+        )
+    if not games:
+        raise FileNotFoundError(
+            f"player_defense {season}: no parsed game with plays under {raw / 'mfb' / 'json'}"
+        )
+    if not frames:
+        return pl.DataFrame(schema={**PLAYER_DEFENSE_SCHEMA, "espn_game_id": pl.Utf8})
     return pl.concat(frames, how="diagonal_relaxed")
 
 

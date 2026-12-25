@@ -11,3 +11,12 @@ Refresh:
       df = pl.read_parquet('mfb/pbp_cfbfastr/parquet/ncaa_mfb_pbp_cfbfastr_2025.parquet'); \
       ids = df['game_id'].unique(maintain_order=True).to_list()[:3]; \
       df.filter(pl.col('game_id').is_in(ids)).write_parquet('tests/fixtures/pbp_cfbfastr_3games_2025.parquet', compression='zstd')"
+
+`game_228228_parsed.json.gz` — one real game (Northwestern St. at Louisiana, fall
+2015, contest 228228) as ncaa-mfb-football-raw's stage 03 writes it, from that repo's
+saved pages. Its `team_stats` holds the official defensive totals (solo and assisted
+tackles for loss, sacks, forced and recovered fumbles), so `test_player_defense.py`
+checks the counted `player_defense` table against them.
+
+Refresh: re-parse the contest there (`run_03_parse.sh --academic-year 2016 --force`)
+and copy `mfb/json/228228.json.gz`.
