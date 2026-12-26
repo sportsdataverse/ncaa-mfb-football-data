@@ -3,7 +3,7 @@
   "source": "ncaa",
   "season": 2023,
   "processing_version": "0.2.0+9d46a2c0",
-  "built_at": "2026-12-26 06:41:42 UTC",
+  "built_at": "2026-12-26 16:10:19 UTC",
   "games": 1569,
   "games_error_free": 1518,
   "error_free_share": 0.9675,
