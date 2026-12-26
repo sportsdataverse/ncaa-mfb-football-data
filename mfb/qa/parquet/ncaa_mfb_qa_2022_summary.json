@@ -3,7 +3,7 @@
   "source": "ncaa",
   "season": 2022,
   "processing_version": "0.2.0+9d46a2c0",
-  "built_at": "2026-12-26 07:53:41 UTC",
+  "built_at": "2026-12-26 16:00:52 UTC",
   "games": 1590,
   "games_error_free": 1533,
   "error_free_share": 0.9642,
