@@ -20,3 +20,8 @@ checks the counted `player_defense` table against them.
 
 Refresh: re-parse the contest there (`run_03_parse.sh --academic-year 2016 --force`)
 and copy `mfb/json/228228.json.gz`.
+
+`team_stats_overtime_6403210.json` — the `team_stats` of one real five-overtime game
+(South Dakota at Southern Ill., 2025 season, contest 6403210) as ncaa-mfb-football-raw
+stored it before the parser knew the page's "1stOT" label, unedited. Keep it as it is:
+`test_overtime_team_stats.py` checks that the build puts those rows right.

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Iterator
@@ -131,6 +132,26 @@ def _stamp(df: pl.DataFrame, payload: "dict[str, Any]") -> pl.DataFrame:
     return df.with_columns(pl.lit(payload.get("espn_game_id"), dtype=pl.Utf8).alias("espn_game_id"))
 
 
+_OVERTIME = re.compile(r"\d+(?:st|nd|rd|th)\s*OT", re.I)
+
+
+def _overtime_as_period(rows: "list[dict]") -> "list[dict]":
+    """Put a stat's overtime rows back under the stat.
+
+    Until the fix in sportsdataverse-py the parser read the page's overtime label as a
+    stat of its own: ``stat="1stOT", period="total"`` right after the rows of the stat
+    it splits. Rows the fixed parser wrote pass through unchanged.
+    """
+    out, stat = [], None
+    for row in rows:
+        if _OVERTIME.fullmatch(row.get("stat") or ""):
+            row = {**row, "stat": stat, "period": row["stat"]}
+        else:
+            stat = row.get("stat")
+        out.append(row)
+    return out
+
+
 def build_game_dataset(name: str, season: int, raw: Path) -> pl.DataFrame:
     """One game-grain dataset for a season, concatenated across payloads."""
     from sportsdataverse.cfb.cfb_ncaa_box import (
@@ -151,7 +172,10 @@ def build_game_dataset(name: str, season: int, raw: Path) -> pl.DataFrame:
     schema = schemas[name]
     frames = []
     for payload in iter_payloads(raw, season):
-        df = _frame(payload.get(PAYLOAD_DATASETS[name]) or [], schema)
+        rows = payload.get(PAYLOAD_DATASETS[name]) or []
+        if name == "team_stats":
+            rows = _overtime_as_period(rows)
+        df = _frame(rows, schema)
         if df.height:
             frames.append(_stamp(df, payload))
     if not frames:
