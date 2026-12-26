@@ -3,7 +3,7 @@
   "source": "ncaa",
   "season": 2013,
   "processing_version": "0.2.0+9d46a2c0",
-  "built_at": "2026-12-26 08:05:39 UTC",
+  "built_at": "2026-12-26 09:33:25 UTC",
   "games": 1546,
   "games_error_free": 1471,
   "error_free_share": 0.9515,
