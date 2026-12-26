@@ -3,7 +3,7 @@
   "source": "ncaa",
   "season": 2015,
   "processing_version": "0.2.0+9d46a2c0",
-  "built_at": "2026-12-26 08:21:02 UTC",
+  "built_at": "2026-12-26 15:05:56 UTC",
   "games": 1515,
   "games_error_free": 1448,
   "error_free_share": 0.9558,
