@@ -2,8 +2,8 @@
   "league": "cfb",
   "source": "ncaa",
   "season": 2022,
-  "processing_version": "0.2.0+a497d2f4",
-  "built_at": "2026-12-14 02:34:03 UTC",
+  "processing_version": "0.2.0+9d46a2c0",
+  "built_at": "2026-12-26 07:53:41 UTC",
   "games": 1590,
   "games_error_free": 1533,
   "error_free_share": 0.9642,
@@ -24,28 +24,13 @@
     "down.scrimmage_down_1_4": 9,
     "poss.punt_changes_possession": 8,
     "ytg.scrimmage_start_1_99": 7,
+    "wp.play_coverage": 3,
     "plays.kickoff_count_matches_scores": 2,
     "wp.home_wp_continuity": 2,
     "flags.int_without_pass": 1,
     "ytg.td_start_eq_yards_gained": 1
   },
-  "drift": [
-    {
-      "check": "rate_anomaly",
-      "severity": "warn",
-      "domain": "cfb",
-      "dataset": "pbp_cfbfastr",
-      "message": "mean of 'EPA' moved 12.6% (0.01698 -> 0.01484)",
-      "locator": {
-        "column": "EPA"
-      },
-      "expected": 0.016983586641308068,
-      "actual": 0.014837537898887395,
-      "metric": 0.1264,
-      "needs_judgment": false,
-      "sample": null
-    }
-  ],
+  "drift": [],
   "drift_compared": true,
   "drift_allowed": false
 }
