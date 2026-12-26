@@ -2,27 +2,28 @@
   "league": "cfb",
   "source": "ncaa",
   "season": 2014,
-  "processing_version": "0.2.0+a497d2f4",
-  "built_at": "2026-12-14 01:44:58 UTC",
+  "processing_version": "0.2.0+9d46a2c0",
+  "built_at": "2026-12-26 08:13:29 UTC",
   "games": 1567,
-  "games_error_free": 1499,
-  "error_free_share": 0.9566,
-  "error_share": 0.0434,
+  "games_error_free": 1502,
+  "error_free_share": 0.9585,
+  "error_share": 0.0415,
   "max_error_share": 0.05,
   "threshold_exceeded": false,
   "blocking": false,
   "counts_by_rule": {
     "down.scrimmage_distance_ge_1": 1540,
     "ytg.continuity": 417,
-    "score.change_on_non_scoring_play": 126,
+    "score.change_on_non_scoring_play": 124,
     "poss.kickoff_receiver_gets_ball": 30,
-    "ep.offense_td_end_not_realized": 28,
+    "ep.offense_td_end_not_realized": 26,
     "score.scoring_play_without_change": 22,
     "flags.int_without_pass": 16,
     "clock.monotone_within_period": 12,
-    "poss.punt_changes_possession": 9,
     "score.delta_value": 8,
+    "wp.play_coverage": 6,
     "ytg.scrimmage_start_1_99": 6,
+    "poss.punt_changes_possession": 5,
     "wp.home_wp_continuity": 5,
     "plays.kickoff_count_matches_scores": 4,
     "down.distance_le_ytg": 3,
@@ -30,23 +31,7 @@
     "score.monotone": 3,
     "ytg.td_start_eq_yards_gained": 3
   },
-  "drift": [
-    {
-      "check": "rate_anomaly",
-      "severity": "warn",
-      "domain": "cfb",
-      "dataset": "pbp_cfbfastr",
-      "message": "mean of 'EPA' moved 28.3% (-0.006201 -> -0.007958)",
-      "locator": {
-        "column": "EPA"
-      },
-      "expected": -0.006201163162101491,
-      "actual": -0.007957824401336244,
-      "metric": 0.2833,
-      "needs_judgment": false,
-      "sample": null
-    }
-  ],
+  "drift": [],
   "drift_compared": true,
   "drift_allowed": false
 }

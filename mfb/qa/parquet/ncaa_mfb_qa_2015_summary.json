@@ -2,8 +2,8 @@
   "league": "cfb",
   "source": "ncaa",
   "season": 2015,
-  "processing_version": "0.2.0+a497d2f4",
-  "built_at": "2026-12-14 01:51:30 UTC",
+  "processing_version": "0.2.0+9d46a2c0",
+  "built_at": "2026-12-26 08:21:02 UTC",
   "games": 1515,
   "games_error_free": 1448,
   "error_free_share": 0.9558,
@@ -28,27 +28,12 @@
     "plays.kickoff_count_matches_scores": 4,
     "down.distance_le_ytg": 3,
     "ytg.scrimmage_start_1_99": 3,
+    "wp.play_coverage": 2,
     "down.scrimmage_down_1_4": 1,
     "ep.start_range": 1,
     "ytg.td_start_eq_yards_gained": 1
   },
-  "drift": [
-    {
-      "check": "rate_anomaly",
-      "severity": "warn",
-      "domain": "cfb",
-      "dataset": "pbp_cfbfastr",
-      "message": "mean of 'EPA' moved 30.4% (-0.006344 -> -0.008276)",
-      "locator": {
-        "column": "EPA"
-      },
-      "expected": -0.006344457805307142,
-      "actual": -0.008275703955251673,
-      "metric": 0.3044,
-      "needs_judgment": false,
-      "sample": null
-    }
-  ],
+  "drift": [],
   "drift_compared": true,
   "drift_allowed": false
 }
