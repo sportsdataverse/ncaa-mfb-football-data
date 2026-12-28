@@ -140,8 +140,12 @@ def _build(args: argparse.Namespace) -> int:
     from ncaa_mfb_data_build.builders import SeasonNotReparsed
 
     raw = args.raw_root or raw_root()
-    raw = ingest.mirror_season(raw, args.season) if ingest.is_url(raw) else Path(raw)
     base = Path(args.base)
+    if ingest.is_url(raw):
+        published = ingest.published_contest_ids(base, args.season)
+        raw = ingest.mirror_season(raw, args.season, published=published)
+    else:
+        raw = Path(raw)
     names = list(REGISTRY) if args.dataset == "all" else [args.dataset]
     # Build EVERY dataset before uploading any: a builder failing partway must not
     # leave the season half-published (new pbp beside last week's drives).

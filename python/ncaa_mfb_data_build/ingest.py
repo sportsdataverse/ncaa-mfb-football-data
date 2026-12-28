@@ -13,7 +13,11 @@ nfl-ngs-data ``ingest.py``:
   with a corrupt-entry guard (gunzip + ``json.loads`` before trusting it, refetch
   once), so a half-written file from an interrupted run cannot poison a rebuild.
 - A 404 and a FAILED fetch are different things. A 404 is "not on the raw repo
-  (yet)" -- routine in season -- and is counted and skipped. Anything else
+  (yet)" -- routine in season -- and is counted and skipped, unless the game is in
+  the season's last committed build: raw.githubusercontent.com has answered 404 for
+  a file that was there (contest 3152001, 2026-12-28, which published 2023 one game
+  short). Such a game is asked for again and, still absent, fails the season; set
+  :data:`ALLOW_MISSING_ENV` when it really was withdrawn. Anything else
   (retries spent on 429/5xx, timeout, reset, a corrupt body) raises
   :class:`FetchError` and fails the season BEFORE anything is published: a count
   threshold cannot tell the two apart, and a short season published green is
@@ -31,14 +35,15 @@ import gzip
 import io
 import json
 import os
+import time
 import zlib
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Collection, Optional
 
 import polars as pl
 
 from ncaa_mfb_data_build._logging import get_logger
-from ncaa_mfb_data_build.config import CACHE_ENV, DEFAULT_CACHE
+from ncaa_mfb_data_build.config import CACHE_ENV, DEFAULT_CACHE, REGISTRY
 
 log = get_logger()
 
@@ -47,6 +52,12 @@ Downloader = Callable[[str], Optional[bytes]]
 #: Divisions the raw repo captures (11 = FBS, 12 = FCS). Spelled out because the
 #: local build globs ``{ay}_div*.parquet``, which HTTPS cannot.
 DIVISIONS = (11, 12)
+
+#: Seconds before each new try at a published game that answered 404. Together they
+#: outlast the 300 s for which raw.githubusercontent.com may keep serving an answer.
+RECHECK_WAITS = (15, 60, 120, 120)
+#: ``1`` builds without published games the raw repo no longer has (a real withdrawal).
+ALLOW_MISSING_ENV = "NCAA_MFB_ALLOW_MISSING"
 
 
 class FetchError(RuntimeError):
@@ -114,12 +125,31 @@ def _fetch_payload(url: str, dest: Path, get: Downloader) -> str:
     return "fetched"
 
 
+def published_contest_ids(base: Path, season: int) -> "set[str]":
+    """Contest ids in the season's committed tables under ``base`` (empty when none are).
+
+    Read BEFORE the build overwrites them. ``schedule`` is left out: it lists games
+    that were never captured.
+    """
+    ids: "set[str]" = set()
+    for spec in REGISTRY.values():
+        path = base / "mfb" / spec.name / "parquet" / f"{spec.tag}_{season}.parquet"
+        if spec.name == "schedule" or not path.is_file():
+            continue
+        if "contest_id" not in pl.read_parquet_schema(path):
+            continue
+        col = pl.read_parquet(path, columns=["contest_id"]).get_column("contest_id")
+        ids.update(col.drop_nulls().cast(pl.String).unique().to_list())
+    return ids
+
+
 def mirror_season(
     base_url: str,
     season: int,
     cache: "Path | None" = None,
     *,
     downloader: "Downloader | None" = None,
+    published: "Collection[str]" = (),
 ) -> Path:
     """Fetch season ``season``'s build inputs under ``cache``; return it as a raw root.
 
@@ -127,6 +157,8 @@ def mirror_season(
     A 404 reference file is simply absent from the mirror, so the build fails
     loudly for that dataset exactly as it would against a checkout. A FAILED fetch
     of any file raises :class:`FetchError` (payloads after every game is tried).
+    ``published`` names the games of the last build: one of them that stays 404
+    through :data:`RECHECK_WAITS` raises too, unless :data:`ALLOW_MISSING_ENV` is 1.
     """
     if not base_url.startswith("https://"):
         # the bytes become published data; plaintext transport lets anyone on path edit them
@@ -162,14 +194,41 @@ def mirror_season(
         .sort()
         .to_list()
     )
-    counts = {"cached": 0, "fetched": 0, "missing": 0, "failed": 0}
-    for cid in ids:
+
+    def fetch(cid: str) -> str:
         rel = f"json/{cid}.json.gz"
-        counts[_fetch_payload(f"{base_url}/mfb/{rel}", root / "mfb" / rel, get)] += 1
+        return _fetch_payload(f"{base_url}/mfb/{rel}", root / "mfb" / rel, get)
+
+    status = {str(cid): fetch(cid) for cid in ids}
+    allowed = os.environ.get(ALLOW_MISSING_ENV) == "1"
+
+    def withdrawn() -> "list[str]":
+        return sorted(c for c in published if status.get(c) == "missing")
+
+    for wait in () if allowed else RECHECK_WAITS:
+        gone = withdrawn()
+        if not gone:
+            break
+        log.warning(
+            "mirror %s: published game(s) %s answered 404; again in %ds", season, gone, wait
+        )
+        time.sleep(wait)
+        status.update({cid: fetch(cid) for cid in gone})
+    counts = {k: 0 for k in ("cached", "fetched", "missing", "failed")}
+    for outcome in status.values():
+        counts[outcome] += 1
     log.info("mirror %s (ay %s): %d contests %s -> %s", season, ay, len(ids), counts, root)
     if counts["failed"]:
         raise FetchError(
             f"season {season}: {counts['failed']} payload fetch(es) failed -- refusing to "
             "build a short season"
+        )
+    gone = withdrawn()
+    if gone and allowed:
+        log.warning("mirror %s: %s allowed by %s=1", season, gone, ALLOW_MISSING_ENV)
+    elif gone:
+        raise FetchError(
+            f"season {season}: published game(s) {', '.join(gone)} are not on the raw repo -- "
+            f"refusing to build a short season ({ALLOW_MISSING_ENV}=1 if they were withdrawn)"
         )
     return root

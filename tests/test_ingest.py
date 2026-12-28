@@ -151,3 +151,68 @@ def test_a_failed_build_publishes_nothing(tmp_path, monkeypatch) -> None:
         main(["build", "--dataset", "all", "--season", str(SEASON), "--publish",
               "--base", str(tmp_path / "data"), "--raw-root", str(raw)])  # fmt: skip
     assert uploads == []  # teams + schedule built fine, yet nothing went up
+
+
+def _flaky(raw: Path, name: str, misses: int):
+    """Serve ``raw``, answering 404 for ``name`` the first ``misses`` times."""
+    served, left = _served(raw), [misses]
+
+    def get(url: str) -> "bytes | None":
+        if url.endswith(name) and left[0] > 0:
+            left[0] -= 1
+            return None
+        return served(url)
+
+    return get
+
+
+def _build_pbp_over_https(tmp_path: Path) -> int:
+    return main(["build", "--dataset", "pbp", "--season", str(SEASON),
+                 "--base", str(tmp_path / "data"), "--raw-root", BASE])  # fmt: skip
+
+
+def test_a_published_game_that_answers_404_is_asked_for_again(tmp_path, monkeypatch) -> None:
+    raw = _https_raw(tmp_path)
+    waits: "list[int]" = []
+    monkeypatch.setattr(ingest.time, "sleep", waits.append)
+    monkeypatch.setenv("NCAA_MFB_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(ingest, "_default_downloader", _served(raw))
+    assert _build_pbp_over_https(tmp_path) == 0
+    assert waits == []  # nothing published before, and contest 3 was never captured
+
+    (tmp_path / "cache/mfb/json/2.json.gz").unlink()  # CI starts with an empty cache
+    monkeypatch.setattr(ingest, "_default_downloader", _flaky(raw, "json/2.json.gz", 2))
+    assert _build_pbp_over_https(tmp_path) == 0
+
+    assert waits == list(ingest.RECHECK_WAITS[:2])
+    pbp = pl.read_parquet(tmp_path / f"data/mfb/pbp/parquet/ncaa_mfb_pbp_{SEASON}.parquet")
+    assert set(pbp.get_column("contest_id").to_list()) == {"1", "2"}
+
+
+def test_a_published_game_gone_from_the_raw_repo_fails_the_season(tmp_path, monkeypatch) -> None:
+    raw = _https_raw(tmp_path)
+    monkeypatch.setattr(ingest.time, "sleep", lambda _: None)
+    monkeypatch.setenv("NCAA_MFB_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(ingest, "_default_downloader", _served(raw))
+    assert _build_pbp_over_https(tmp_path) == 0
+    out = tmp_path / f"data/mfb/pbp/parquet/ncaa_mfb_pbp_{SEASON}.parquet"
+    before = out.read_bytes()
+
+    (tmp_path / "cache/mfb/json/2.json.gz").unlink()
+    (raw / "mfb/json/2.json.gz").unlink()
+    with pytest.raises(ingest.FetchError, match=r"published game\(s\) 2 are not on the raw repo"):
+        _build_pbp_over_https(tmp_path)
+    assert out.read_bytes() == before  # the last build is untouched
+
+    monkeypatch.setenv(ingest.ALLOW_MISSING_ENV, "1")
+    assert _build_pbp_over_https(tmp_path) == 0
+    assert set(pl.read_parquet(out).get_column("contest_id").to_list()) == {"1"}
+
+
+def test_published_ids_skip_the_schedule(tmp_path) -> None:
+    for name, ids in (("schedule", ["1", "9"]), ("linescore", ["1", None]), ("drives", ["2"])):
+        p = tmp_path / f"mfb/{name}/parquet/ncaa_mfb_{name}_{SEASON}.parquet"
+        p.parent.mkdir(parents=True)
+        pl.DataFrame({"contest_id": ids}).write_parquet(p)
+    assert ingest.published_contest_ids(tmp_path, SEASON) == {"1", "2"}
+    assert ingest.published_contest_ids(tmp_path, SEASON + 1) == set()

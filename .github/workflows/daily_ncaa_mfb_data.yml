@@ -37,6 +37,11 @@ on:
         required: false
         type: boolean
         default: false
+      allow_missing:
+        description: 'Publish without games the raw repo no longer has: a deliberate withdrawal (sets NCAA_MFB_ALLOW_MISSING=1)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -136,4 +141,5 @@ jobs:
           SDV_VENV_PYTHON: .venv/bin/python
           SDV_PY_HTTP_TIMEOUT: '30'
           NCAA_MFB_QA_ALLOW_DRIFT: ${{ inputs.allow_drift && '1' || '' }}
+          NCAA_MFB_ALLOW_MISSING: ${{ inputs.allow_missing && '1' || '' }}
         run: bash scripts/daily_ncaa_mfb_data_processor.sh -s "$START_YEAR" -e "${END_YEAR:-$START_YEAR}"
