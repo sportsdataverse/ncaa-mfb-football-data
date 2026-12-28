@@ -64,6 +64,9 @@ From 2021 on, `--dataset all` stops before uploading anything when:
 - Seasons before 2021 are only reported on.
 - With fewer than 100 games so far, the 5% rule only reports. The two column checks still hold a season.
 - If the last release can't be read, the comparison with it is skipped.
+- When the raw data is read over HTTPS, a game of the last committed build that answers "not found" is asked for again for
+  about five minutes. If it is still absent, the season fails and nothing is uploaded (exit code 1). For a game that really
+  was withdrawn, set `NCAA_MFB_ALLOW_MISSING=1`, or `allow_missing` in the workflow.
 - For a change to the columns that is meant, set `NCAA_MFB_QA_ALLOW_DRIFT=1`, or `allow_drift` in the workflow.
 - Publishing a single table goes around these checks, except `--dataset qa`, which runs them and can stop with 4.
 - `scripts/run_historical_publish.sh` goes around them too.
