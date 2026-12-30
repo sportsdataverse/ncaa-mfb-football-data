@@ -201,7 +201,11 @@ def build_player_stats(season: int, raw: Path) -> pl.DataFrame:
     return pl.concat(frames, how="diagonal_relaxed")
 
 
-class SeasonNotReparsed(RuntimeError):
+class NotReady(RuntimeError):
+    """A table's raw input is missing or behind: ``--dataset all`` leaves the table out."""
+
+
+class SeasonNotReparsed(NotReady):
     """A season has games the raw repo parsed before a table was added to its payloads."""
 
 
@@ -245,6 +249,71 @@ def build_player_defense(season: int, raw: Path) -> pl.DataFrame:
     if not frames:
         return pl.DataFrame(schema={**PLAYER_DEFENSE_SCHEMA, "espn_game_id": pl.Utf8})
     return pl.concat(frames, how="diagonal_relaxed")
+
+
+def build_player_crosswalk(season: int, raw: Path) -> pl.DataFrame:
+    """The raw repo's stage-07 crosswalk with each player's roster name and number.
+
+    One row per team and roster player. The ESPN ids are integers, as ESPN's own tables
+    have them; the NCAA ids stay text, as in every other table here. A player without an
+    ESPN id keeps a row that says why (``unmatched_reason``).
+
+    Raises:
+        NotReady: the season has no crosswalk or roster; or a player repeats, an ESPN id is
+            given to two players, or a player is not on the roster (it changed since).
+    """
+    ay = season + 1
+    path = raw / "mfb" / "xwalk" / "espn_athlete_id" / f"{ay}.json"
+    roster_path = raw / "mfb" / "rosters" / "parquet" / f"{ay}.parquet"
+    for p in (path, roster_path):
+        if not p.is_file():
+            raise NotReady(f"player_crosswalk {season} (ay {ay}): no {p}")
+    key = ["ncaa_team_id", "ncaa_player_id"]
+    xwalk = _frame(
+        json.loads(path.read_text(encoding="utf-8")),
+        {
+            "ncaa_team_id": pl.Utf8,
+            "ncaa_player_id": pl.Utf8,
+            "espn_team_id": pl.Int64,
+            "espn_athlete_id": pl.Int64,
+            "match_method": pl.Utf8,
+            "unmatched_reason": pl.Utf8,
+        },
+    )
+    roster = (
+        pl.read_parquet(roster_path)
+        .select(
+            pl.col("team_id").alias("ncaa_team_id"),
+            pl.col("player_id").alias("ncaa_player_id"),
+            "team_name",
+            "player_name",
+            "jersey",
+            "position",
+        )
+        .unique(key, keep="first", maintain_order=True)
+    )
+    df = xwalk.join(roster, on=key, how="left", maintain_order="left")
+    matched = df.get_column("espn_athlete_id").drop_nulls()
+    problems = {
+        "repeated players": df.height - df.unique(key).height,
+        "ESPN ids given twice": matched.len() - matched.n_unique(),
+        "players not on the roster": df.get_column("player_name").null_count(),
+    }
+    if any(problems.values()):
+        raise NotReady(f"player_crosswalk {season}: {problems}; run raw stage 07 again")
+    log.info("player_crosswalk %s: %d of %d players matched", season, matched.len(), df.height)
+    return df.select(
+        "ncaa_team_id",
+        "team_name",
+        "ncaa_player_id",
+        "player_name",
+        "jersey",
+        "position",
+        "espn_team_id",
+        "espn_athlete_id",
+        "match_method",
+        "unmatched_reason",
+    )
 
 
 def _final_matches(df: pl.DataFrame, linescore: pl.DataFrame) -> bool:

@@ -50,7 +50,8 @@ Every release so far covers 2013 to 2026, with one file per season.
 | 09 | [`ncaa_mfb_officials`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_officials) | One official in one game | Full crews through 2020; the site lists fewer after that, about one a game in 2025 |
 | 10 | [`ncaa_mfb_linescore`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_linescore) | One team in one period |  |
 | 11 | [`ncaa_mfb_qa`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_qa) | One game | Whether the game's plays pass the checks |
-| 12 | `ncaa_mfb_player_defense`, not released yet | One player in one game | Tackles for loss, sacks, hurries, pass breakups, fumbles forced and recovered, counted from the play text. A season is built once all its games carry the counts ([how](docs/BUILDING.md#player-defense)) |
+| 12 | [`ncaa_mfb_player_defense`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_player_defense) | One player in one game | Tackles for loss, sacks, hurries, pass breakups, fumbles forced and recovered, counted from the play text. A season is built once all its games carry the counts ([how](docs/BUILDING.md#player-defense)) |
+| 13 | [`ncaa_mfb_player_crosswalk`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_mfb_player_crosswalk) | One player on one team | The player's ESPN athlete id, matched on name and number within a team. A player without one has the reason |
 
 - **A season is the year it starts in**: `2025` is fall 2025, bowls and playoff included. The raw repository uses the
   ending school year, so the same season is `2026` there.
@@ -143,7 +144,8 @@ ncaa-mfb-football-data/
 │   ├── ncaa_mfb_09_officials_creation.py
 │   ├── ncaa_mfb_10_linescore_creation.py
 │   ├── ncaa_mfb_11_qa_creation.py
-│   └── ncaa_mfb_12_player_defense_creation.py
+│   ├── ncaa_mfb_12_player_defense_creation.py
+│   └── ncaa_mfb_13_player_crosswalk_creation.py
 ├── scripts/   # bash drivers (the daily/weekly entry points)
 │   ├── _venv.sh
 │   ├── daily_ncaa_mfb_data_processor.sh
@@ -233,6 +235,7 @@ Each stage builds one table and takes `--season`. The numbers are the order `--d
 - `python/ncaa_mfb_10_linescore_creation.py`
 - `python/ncaa_mfb_11_qa_creation.py`
 - `python/ncaa_mfb_12_player_defense_creation.py`
+- `python/ncaa_mfb_13_player_crosswalk_creation.py`
 
 ## **Maintainer setup**
 
