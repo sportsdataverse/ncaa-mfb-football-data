@@ -75,6 +75,10 @@ def build_dataset(
             raise FileNotFoundError(
                 f"{spec.name} {season}: no parsed payloads under {raw / 'mfb' / 'json'}"
             )
+    elif spec.name == "player_crosswalk":
+        from ncaa_mfb_data_build import builders
+
+        df = builders.build_player_crosswalk(season, raw)
     else:
         ay = season + 1
         files = sorted((raw / "mfb").glob(spec.raw_glob.format(season=ay)))
@@ -137,26 +141,27 @@ def _qa_sidecar(qa_df: pl.DataFrame, season: int, base: Path) -> Path:
 
 def _build(args: argparse.Namespace) -> int:
     from ncaa_mfb_data_build import ingest
-    from ncaa_mfb_data_build.builders import SeasonNotReparsed
+    from ncaa_mfb_data_build.builders import NotReady
 
     raw = args.raw_root or raw_root()
     base = Path(args.base)
     if ingest.is_url(raw):
         published = ingest.published_contest_ids(base, args.season)
-        raw = ingest.mirror_season(raw, args.season, published=published)
+        games = args.dataset == "all" or args.dataset in GAME_GRAIN
+        raw = ingest.mirror_season(raw, args.season, published=published, games=games)
     else:
         raw = Path(raw)
     names = list(REGISTRY) if args.dataset == "all" else [args.dataset]
     # Build EVERY dataset before uploading any: a builder failing partway must not
     # leave the season half-published (new pbp beside last week's drives).
-    # The one exception is a table the season's payloads don't carry yet: it is left
+    # The one exception is a table whose raw input is missing or behind: it is left
     # out, and the others, which don't depend on it, still publish.
     for name in list(names):
         try:
             build_dataset(
                 REGISTRY[name], args.season, base, raw, release=args.publish or args.dry_run
             )
-        except SeasonNotReparsed as exc:
+        except NotReady as exc:
             if args.dataset != "all":
                 raise
             log.warning("%s -- not built or published", exc)

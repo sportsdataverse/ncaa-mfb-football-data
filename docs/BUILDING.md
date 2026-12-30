@@ -13,7 +13,8 @@ fetches one season's files into `.ncaa_mfb_raw_cache/`, which git ignores. It ne
 |---|---|
 | `mfb/teams/parquet/{ay}_div11.parquet` and `_div12.parquet` | `teams` |
 | `mfb/schedules/parquet/{ay}.parquet` | `schedule` |
-| `mfb/rosters/parquet/{ay}.parquet` | `rosters` |
+| `mfb/rosters/parquet/{ay}.parquet` | `rosters`, and the names in `player_crosswalk` |
+| `mfb/xwalk/espn_athlete_id/{ay}.json` | `player_crosswalk` |
 | `mfb/json/{contest_id}.json.gz` | `pbp`, `pbp_cfbfastr`, `team_stats`, `player_stats`, `drives`, `officials`, `linescore`, `player_defense` (only when every game of the season carries it) |
 | None. It reads the finished `pbp_cfbfastr` | `qa` |
 

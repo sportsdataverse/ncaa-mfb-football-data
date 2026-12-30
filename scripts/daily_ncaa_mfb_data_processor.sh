@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Rebuild + publish NCAA MFB season datasets from ncaa-mfb-football-raw.
 #
-# Usage: bash scripts/daily_ncaa_mfb_data_processor.sh -s 2026 [-e 2026] [--no-publish|--dry-run]
+# Usage: bash scripts/daily_ncaa_mfb_data_processor.sh -s 2026 [-e 2026] [-d player_crosswalk] [--no-publish|--dry-run]
+#   (-d builds and publishes that one table, around the season's QA gate; default all)
 #   (-s/-e are STARTING years: 2026 = fall 2026 = raw academic year 2027)
 #
 # Entry point of .github/workflows/daily_ncaa_mfb_data.yml, which the raw repo's
@@ -16,14 +17,15 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO" || exit 1
 
-START_YEAR=""; END_YEAR=""; PUBLISH="--publish"
+START_YEAR=""; END_YEAR=""; PUBLISH="--publish"; DATASET="all"
 while [ $# -gt 0 ]; do
   case "$1" in
     -s) START_YEAR="$2"; shift 2;;
     -e) END_YEAR="$2"; shift 2;;
+    -d) DATASET="$2"; shift 2;;
     --no-publish) PUBLISH=""; shift;;
     --dry-run) PUBLISH="--dry-run"; shift;;
-    *) echo "usage: $0 -s <start> [-e <end>] [--no-publish|--dry-run]" >&2; exit 2;;
+    *) echo "usage: $0 -s <start> [-e <end>] [-d <table>] [--no-publish|--dry-run]" >&2; exit 2;;
   esac
 done
 END_YEAR=${END_YEAR:-$START_YEAR}
@@ -74,7 +76,7 @@ for i in $(seq "$START_YEAR" "$END_YEAR"); do
   {
     echo "=== season $i  $(date -u '+%F %T')Z  raw=$NCAA_MFB_RAW_ROOT ==="
     # shellcheck disable=SC2086
-    PYTHONPATH=python "$SDV_PY" -m ncaa_mfb_data_build build --dataset all --season "$i" $PUBLISH
+    PYTHONPATH=python "$SDV_PY" -m ncaa_mfb_data_build build --dataset "$DATASET" --season "$i" $PUBLISH
   } 2>&1 | tee -a "$LOGFILE"
   rc=${PIPESTATUS[0]}
   echo "season $i build EXIT=$rc" | tee -a "$LOGFILE"

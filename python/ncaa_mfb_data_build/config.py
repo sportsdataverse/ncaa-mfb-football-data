@@ -97,6 +97,11 @@ REGISTRY: dict[str, DatasetSpec] = {
         "tackles for loss, sacks, hurries, breakups, fumbles forced and recovered "
         "per player, counted from the play text",
     ),
+    "player_crosswalk": DatasetSpec(
+        "player_crosswalk",
+        "xwalk/espn_athlete_id/{season}.json",
+        "each roster player's ESPN athlete id, with how it was matched",
+    ),
 }
 
 
@@ -133,4 +138,5 @@ PKG_FUNCTION: dict[str, str] = {
     TAG_PREFIX + "linescore": "python/ncaa_mfb_10_linescore_creation.py",
     TAG_PREFIX + "qa": "python/ncaa_mfb_11_qa_creation.py",
     TAG_PREFIX + "player_defense": "python/ncaa_mfb_12_player_defense_creation.py",
+    TAG_PREFIX + "player_crosswalk": "python/ncaa_mfb_13_player_crosswalk_creation.py",
 }

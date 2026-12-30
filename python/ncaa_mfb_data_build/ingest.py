@@ -150,6 +150,7 @@ def mirror_season(
     *,
     downloader: "Downloader | None" = None,
     published: "Collection[str]" = (),
+    games: bool = True,
 ) -> Path:
     """Fetch season ``season``'s build inputs under ``cache``; return it as a raw root.
 
@@ -159,6 +160,7 @@ def mirror_season(
     of any file raises :class:`FetchError` (payloads after every game is tried).
     ``published`` names the games of the last build: one of them that stays 404
     through :data:`RECHECK_WAITS` raises too, unless :data:`ALLOW_MISSING_ENV` is 1.
+    ``games=False`` stops after the reference files, for a table that reads no game.
     """
     if not base_url.startswith("https://"):
         # the bytes become published data; plaintext transport lets anyone on path edit them
@@ -172,6 +174,7 @@ def mirror_season(
         f"schedules/parquet/{ay}.parquet",
         f"rosters/parquet/{ay}.parquet",
         *(f"teams/parquet/{ay}_div{d}.parquet" for d in DIVISIONS),
+        f"xwalk/espn_athlete_id/{ay}.json",
     ]
     for rel in refs:
         dest = root / "mfb" / rel
@@ -181,6 +184,8 @@ def mirror_season(
             log.warning("mirror %s: %s not on the raw repo", season, rel)
             continue
         _write_atomic(dest, body)
+    if not games:
+        return root
 
     schedule = root / "mfb" / "schedules" / "parquet" / f"{ay}.parquet"
     if not schedule.is_file():

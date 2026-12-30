@@ -139,7 +139,11 @@ def test_the_daily_build_publishes_it_only_when_complete(
     assert others <= set(uploads)
     assert ("player_defense" in uploads) is complete
     assert _out(tmp_path, "player_defense").exists() is complete
-    assert ("not built or published" in caplog.text) is not complete
+    left_out = [m for m in caplog.messages if "not built or published" in m]
+    assert any(m.startswith("player_defense") for m in left_out) is not complete
+    # nor does the crosswalk stop the others when the raw repo has none for the season
+    assert any(m.startswith("player_crosswalk") for m in left_out)
+    assert "player_crosswalk" not in uploads
 
 
 def test_a_game_that_credits_nobody_counts_as_parsed(tmp_path: Path) -> None:

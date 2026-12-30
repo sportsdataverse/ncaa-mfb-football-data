@@ -25,3 +25,8 @@ and copy `mfb/json/228228.json.gz`.
 (South Dakota at Southern Ill., 2025 season, contest 6403210) as ncaa-mfb-football-raw
 stored it before the parser knew the page's "1stOT" label, unedited. Keep it as it is:
 `test_overtime_team_stats.py` checks that the build puts those rows right.
+
+`rosters_2teams_2026.parquet` and `xwalk_2teams_2026.json` — two real teams of the 2025 season
+(academic year 2026): their rosters, and their rows of ncaa-mfb-football-raw's
+`mfb/xwalk/espn_athlete_id/2026.json` as its stage 07 wrote them on December 30, 2026. One team has a
+match by every method, the other has no players at ESPN. Used by `test_player_crosswalk.py`.
